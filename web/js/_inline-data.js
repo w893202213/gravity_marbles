@@ -1,10 +1,8 @@
 /**
  * 内联数据：Python 引擎源码 + 关卡 JSON
- * 由 scripts/build_inline.py 自动生成，不要手动改
- * 修改 Python 源码或关卡后运行: python3 scripts/build_inline.py
+ * 由手工维护，修改源码或关卡后直接改本文件
  */
 
-// ---------- Python 引擎 ----------
 export const PY_MODULE_CONTENTS = {
   "__init__.py": `"""引力弹珠（Gravity Marbles）模拟引擎。"""
 
@@ -378,11 +376,10 @@ class Engine:
 `
 };
 
-// ---------- 关卡清单 ----------
 export const LEVELS = [
-  { id: "easy", label: "简单", data: {"_comment": "简单难度：v0 朝 goal 方向但偏 -10°，不放行星会 timeout；放 1 颗行星微调即可通关", "width": 800, "height": 600, "start": {"x": 100, "y": 300}, "goal": {"x": 500, "y": 300}, "goal_radius": 50, "initial_velocity": {"x": 7, "y": -1.2}, "damping": 0.02, "gravity_constant": 40, "dt": 1.0, "max_steps": 2500, "planets": []} },
-  { id: "medium", label: "中等", data: {"_comment": "中等难度：v0 朝 goal 方向但偏上 5°，路径中央有 1 颗初始障碍行星；不放必撞，放 2 颗行星绕上方可通关", "width": 800, "height": 600, "start": {"x": 100, "y": 150}, "goal": {"x": 650, "y": 450}, "goal_radius": 38, "initial_velocity": {"x": 5.2, "y": 2.5}, "damping": 0.012, "gravity_constant": 80, "dt": 1.0, "max_steps": 3000, "planets": [{"id": 1, "position": {"x": 380, "y": 300}, "mass": 120, "radius": 16}]} },
-  { id: "hard", label: "困难", data: {"_comment": "困难难度：3 颗初始行星散布，小球自然轨迹在 goal 旁擦肩而过差 6 像素后出界；玩家需放 1 颗行星精准微调让小球进入 goal_radius=22", "width": 800, "height": 600, "start": {"x": 80, "y": 80}, "goal": {"x": 720, "y": 520}, "goal_radius": 22, "initial_velocity": {"x": 6.5, "y": 3.8}, "damping": 0.005, "gravity_constant": 130, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 280, "y": 420}, "mass": 140, "radius": 14}, {"id": 2, "position": {"x": 550, "y": 200}, "mass": 140, "radius": 14}, {"id": 3, "position": {"x": 640, "y": 380}, "mass": 120, "radius": 12}]} }
+  { id: "easy", label: "简单", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 300}, "goal": {"x": 500, "y": 300}, "goal_radius": 50, "initial_velocity": {"x": 7, "y": -1.2}, "damping": 0.02, "gravity_constant": 40, "dt": 1.0, "max_steps": 2500, "planets": []} },
+  { id: "medium", label: "中等", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 150}, "goal": {"x": 650, "y": 450}, "goal_radius": 38, "initial_velocity": {"x": 5.2, "y": 2.5}, "damping": 0.012, "gravity_constant": 80, "dt": 1.0, "max_steps": 3000, "planets": [{"id": 1, "position": {"x": 380, "y": 300}, "mass": 120, "radius": 16}]} },
+  { id: "hard", label: "困难", data: {"width": 800, "height": 600, "start": {"x": 80, "y": 80}, "goal": {"x": 720, "y": 520}, "goal_radius": 22, "initial_velocity": {"x": 6.5, "y": 3.8}, "damping": 0.005, "gravity_constant": 130, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 280, "y": 420}, "mass": 140, "radius": 14}, {"id": 2, "position": {"x": 550, "y": 200}, "mass": 140, "radius": 14}, {"id": 3, "position": {"x": 640, "y": 380}, "mass": 120, "radius": 12}]} }
 ];
 
 export const DEFAULT_LEVEL = "easy";
