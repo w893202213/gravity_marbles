@@ -320,15 +320,35 @@ function drawGhost(ctx, ghost, scale) {
   if (!ghost) return;
   const r = ghost.radius;
   const lw = GHOST_STROKE_PX / scale;
+  const isBad = ghost.overlapping;
   ctx.save();
   ctx.setLineDash([8 / scale, 6 / scale]);
-  ctx.strokeStyle = "rgba(255, 255, 200, 0.8)";
-  ctx.fillStyle = "rgba(255, 255, 200, 0.15)";
+  if (isBad) {
+    ctx.strokeStyle = "rgba(255, 80, 80, 0.95)";     // 重叠 → 红色警示
+    ctx.fillStyle = "rgba(255, 80, 80, 0.20)";
+  } else {
+    ctx.strokeStyle = "rgba(255, 255, 200, 0.8)";   // 正常 → 黄色虚线
+    ctx.fillStyle = "rgba(255, 255, 200, 0.15)";
+  }
   ctx.lineWidth = lw;
   ctx.beginPath();
   ctx.arc(ghost.position.x, ghost.position.y, r, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fill();
+
+  // 重叠时加一个"禁止"小叉
+  if (isBad) {
+    ctx.setLineDash([]);
+    const xSize = r * 0.4;
+    ctx.lineWidth = Math.max(1.5, lw);
+    ctx.strokeStyle = "rgba(255, 80, 80, 0.9)";
+    ctx.beginPath();
+    ctx.moveTo(ghost.position.x - xSize, ghost.position.y - xSize);
+    ctx.lineTo(ghost.position.x + xSize, ghost.position.y + xSize);
+    ctx.moveTo(ghost.position.x + xSize, ghost.position.y - xSize);
+    ctx.lineTo(ghost.position.x - xSize, ghost.position.y + xSize);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
