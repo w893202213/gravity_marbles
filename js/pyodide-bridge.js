@@ -2,11 +2,12 @@
  * Pyodide 桥接：启动 Pyodide，把本地 gravity_marbles 包源码写到 Pyodide FS，
  * 然后通过 pyodide.runPython 调用 Python Engine。
  *
- * 所有行星管理 / 物理调用都在 Python 侧同步执行，app.js 以 async 形式 await。
+ * Python 基本类型（int/float/str/bool/None）和 list/dict/tuple 被 Pyodide 自动
+ * 转换成 JS 对应值；只有自定义类实例（Vec2/Planet）返回 PyProxy，访问属性时
+ * PyProxy 自动解包标量属性值。
  */
 
 let pyodide = null;
-let levelData = null;
 let readyPromise = null;
 
 const PY_MODULE_FILES = [
@@ -20,60 +21,47 @@ export async function init() {
 
   readyPromise = (async () => {
     if (typeof loadPyodide === "undefined") {
-      throw new Error("Pyodide CDN 尚未加载 —— 检查 index.html 的 <script src>");
+      throw new Error("Pyodide 尚未加载 —— 检查 index.html 的 <script src>");
     }
     console.log("[bridge] 开始加载 Pyodide ...");
-    pyodide = await loadPyodide({
-      indexURL: "pyodide/",
-    });
-    console.log("[bridge] Pyodide loaded, version =", pyodide.runPython("import sys; sys.version").toJs());
+    pyodide = await loadPyodide({ indexURL: "pyodide/" });
+    console.log("[bridge] Pyodide ready");
 
-    // 1. 准备 sys.path 和 FS
+    // 准备 sys.path 和 FS
     pyodide.runPython(`
 import sys
 sys.path.insert(0, "/home/pyodide")
-print("[py] sys.path =", sys.path)
 `);
     pyodide.FS.mkdir("/home/pyodide/gravity_marbles");
-    console.log("[bridge] FS dir created");
 
-    // 2. 逐个 fetch 并写文件 + 校验写入内容长度
+    // 逐个 fetch 并写文件
     for (const fname of PY_MODULE_FILES) {
       const resp = await fetch(`/gravity_marbles/${fname}`);
-      if (!resp.ok) {
-        throw new Error(`无法获取 gravity_marbles/${fname}: ${resp.status}`);
-      }
+      if (!resp.ok) throw new Error(`无法获取 gravity_marbles/${fname}: ${resp.status}`);
       const text = await resp.text();
-      pyodide.FS.writeFile(
-        `/home/pyodide/gravity_marbles/${fname}`,
-        text,
-      );
-      const pyLen = pyodide.runPython(
-        `len(open("/home/pyodide/gravity_marbles/${fname}").read())`
-      ).toJs();
-      console.log(`[bridge] wrote ${fname}: fetch=${text.length}B, fs=${pyLen}B`);
+      pyodide.FS.writeFile(`/home/pyodide/gravity_marbles/${fname}`, text);
     }
+    console.log("[bridge] 6 个 Python 文件写入 FS");
 
-    // 3. 逐步 import，每步都 catch traceback
+    // 逐步 import（有异常就把 traceback 抛到 Console）
     const STEPS = [
-      ["__init__", "import gravity_marbles"],
-      ["Vec2", "from gravity_marbles.vec2 import Vec2"],
-      ["model", "from gravity_marbles.model import Planet, SimStatus"],
-      ["level", "from gravity_marbles.level import level_from_dict"],
-      ["engine", "from gravity_marbles.engine import Engine"],
+      ["__init__",   "import gravity_marbles"],
+      ["Vec2",       "from gravity_marbles.vec2 import Vec2"],
+      ["model",      "from gravity_marbles.model import Planet, SimStatus"],
+      ["level",      "from gravity_marbles.level import level_from_dict"],
+      ["engine",     "from gravity_marbles.engine import Engine"],
     ];
     for (const [name, code] of STEPS) {
       try {
         pyodide.runPython(code);
         console.log(`[bridge] import OK: ${name}`);
       } catch (e) {
-        const tb = pyodide.runPython(`
-import traceback
-traceback.format_exc()
-`).toJs();
-        console.error(`[bridge] import FAIL: ${name}`);
-        console.error("  Python traceback:", tb);
-        throw new Error(`导入 ${name} 失败: ${tb.split('\n').slice(-3).join('\n')}`);
+        // Pyodide 0.27: catch ExitStatus 后 runPython traceback.format_exc() 能拿到
+        try {
+          const tb = pyodide.runPython("import traceback; traceback.format_exc()");
+          console.error("[bridge] import FAIL:", name, "\nPython traceback:\n", tb);
+        } catch (_) { /* ignore */ }
+        throw new Error(`导入 ${name} 失败: ${e.message || e}`);
       }
     }
     console.log("[bridge] 所有模块导入成功");
@@ -82,35 +70,29 @@ traceback.format_exc()
   return readyPromise;
 }
 
-// ---------- 内部工具 ----------
+// ---------- 内部 ----------
+
+let _engineReady = false;
 
 function _checkReady() {
   if (!pyodide) throw new Error("Pyodide 未初始化");
-  const status = pyodide.runPython("engine is not None").toJs();
-  if (!status) throw new Error("关卡未加载，请先调用 loadLevel()");
-}
-
-/**
- * 跑一段单行 Python 表达式（有返回值），把 Vec2 / Planet 列表序列化为 JS 对象。
- */
-function _runPy(expr) {
-  return pyodide.runPython(expr);
+  if (!_engineReady) throw new Error("关卡未加载，请先调用 loadLevel()");
 }
 
 // ---------- 关卡 ----------
 
 export async function loadLevel(levelName) {
-  if (!pyodide) throw new Error("Pyodide 未初始化，请先调用 init()");
+  if (!pyodide) throw new Error("Pyodide 未初始化");
   const resp = await fetch(`/web/levels/${levelName}.json`);
   if (!resp.ok) throw new Error(`无法获取关卡 levels/${levelName}.json: ${resp.status}`);
-  levelData = await resp.json();
-  // JSON 嵌入 Python，避免 ffi 对象转换
+  const data = await resp.json();
   pyodide.runPython(`
 import json
-_dict = json.loads(${JSON.stringify(JSON.stringify(levelData))})
+_dict = json.loads(${JSON.stringify(JSON.stringify(data))})
 _level = level_from_dict(_dict)
 engine = Engine(_level)
 `);
+  _engineReady = true;
 }
 
 // ---------- 物理 ----------
@@ -129,11 +111,10 @@ export async function reset() {
 
 export async function placePlanet(x, y, mass, radius) {
   _checkReady();
-  const pyCode = `
-_p = engine.place_planet(Vec2(${x}, ${y}), ${mass}, ${radius})
-_p.id
-`;
-  return _runPy(pyCode).toJs();
+  // runPython 最后一个表达式的值返回给 JS；返回 int（planet.id）
+  return pyodide.runPython(`
+engine.place_planet(Vec2(${x}, ${y}), ${mass}, ${radius}).id
+`);
 }
 
 export async function movePlanet(id, x, y) {
@@ -150,15 +131,17 @@ export async function removePlanet(id) {
 
 export function status() {
   _checkReady();
-  return _runPy("engine.status().value").toJs();
+  // engine.status() 是 SimStatus 枚举，.value 返回字符串
+  return pyodide.runPython("engine.status().value");
 }
 
 export function state() {
   _checkReady();
-  const r = _runPy(`
+  // tuple 自动转 JS Array，每个元素都是标量
+  const r = pyodide.runPython(`
 _s = engine.state()
 (_s.position.x, _s.position.y, _s.velocity.x, _s.velocity.y, _s.step, _s.status.value)
-`).toJs();
+`);
   return {
     position: { x: r[0], y: r[1] },
     velocity: { x: r[2], y: r[3] },
@@ -169,14 +152,15 @@ _s = engine.state()
 
 export function planets() {
   _checkReady();
-  const list = _runPy(`engine.planets()`);
+  // engine.planets() 返回 list[Planet] → JS Array of PyProxy
+  const list = pyodide.runPython("engine.planets()");
   const out = [];
-  for (const p of list.toJs()) {
+  for (const p of list) {
     out.push({
-      id: p.id.toJs(),
-      position: { x: p.position.x.toJs(), y: p.position.y.toJs() },
-      mass: p.mass.toJs(),
-      radius: p.radius.toJs(),
+      id: p.id,                        // int → JS number
+      position: { x: p.position.x, y: p.position.y },  // Vec2 PyProxy .x → JS number
+      mass: p.mass,                    // float → JS number
+      radius: p.radius,                // float → JS number
     });
   }
   return out;
@@ -184,24 +168,25 @@ export function planets() {
 
 export function trajectory() {
   _checkReady();
-  const list = _runPy(`engine.trajectory()`);
+  // list[Vec2] → JS Array of PyProxy
+  const list = pyodide.runPython("engine.trajectory()");
   const out = [];
-  for (const v of list.toJs()) {
-    out.push({ x: v.x.toJs(), y: v.y.toJs() });
+  for (const v of list) {
+    out.push({ x: v.x, y: v.y });
   }
   return out;
 }
 
 export function level() {
   _checkReady();
-  const r = _runPy(`
+  const r = pyodide.runPython(`
 l = engine.level
 (l.width, l.height,
  l.start.x, l.start.y,
  l.goal.x, l.goal.y, l.goal_radius,
  l.initial_velocity.x, l.initial_velocity.y,
  l.damping, l.gravity_constant, l.dt, l.max_steps)
-`).toJs();
+`);
   return {
     width: r[0], height: r[1],
     start: { x: r[2], y: r[3] },
