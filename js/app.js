@@ -9,8 +9,8 @@ import * as bgm from "./bgm.js";
 // ---------- 全局配置 ----------
 
 const PLANET_DEFAULTS = {
-  mass: 50,
-  radius: 15,
+  mass: 60,
+  radius: 10,
 };
 
 const STATUS_TO_BANNER = {
