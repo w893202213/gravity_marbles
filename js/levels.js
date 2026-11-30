@@ -1,7 +1,2 @@
-/** 关卡清单（文件名不带 .json 后缀） */
-export const LEVELS = [
-  { id: "easy",   label: "简单" },
-  { id: "medium", label: "中等" },
-  { id: "hard",   label: "困难" },
-];
-export const DEFAULT_LEVEL = "easy";
+// 关卡清单（完整数据已内联在 _inline-data.js）
+export { LEVELS, DEFAULT_LEVEL } from "./_inline-data.js";
