@@ -192,3 +192,200 @@ body {
   from { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
   to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
+
+/* ---------- Ghost 按钮 ---------- */
+.btn-ghost {
+  color: #8a95a8;
+  background: transparent;
+  border-color: rgba(200, 208, 224, 0.15);
+}
+.btn-ghost:hover:not(:disabled) {
+  color: #00e6ff;
+  border-color: rgba(0, 230, 255, 0.4);
+  background: rgba(0, 230, 255, 0.05);
+}
+
+/* ---------- 帮助弹窗 ---------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 6, 14, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  padding: 24px;
+  animation: modal-fade-in 0.2s ease-out;
+}
+.modal-overlay.hidden { display: none; }
+@keyframes modal-fade-in {
+  from { opacity: 0; } to { opacity: 1; }
+}
+
+.modal-card {
+  background: linear-gradient(180deg, #0e1424 0%, #0a0f1d 100%);
+  border: 1px solid rgba(0, 230, 255, 0.35);
+  border-radius: 16px;
+  width: 100%;
+  max-width: 640px;
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 0 40px rgba(0, 230, 255, 0.18), 0 8px 32px rgba(0,0,0,0.6);
+  overflow: hidden;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 24px 28px 16px;
+  border-bottom: 1px solid rgba(0, 230, 255, 0.12);
+}
+.modal-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.modal-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 230, 255, 0.4);
+  box-shadow: 0 0 12px rgba(0, 230, 255, 0.25);
+}
+.modal-title h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #00e6ff;
+  letter-spacing: 0.02em;
+}
+.modal-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #6b7890;
+  letter-spacing: 0.04em;
+}
+.modal-close {
+  background: transparent;
+  border: none;
+  color: #6b7890;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.15s;
+  font-family: inherit;
+}
+.modal-close:hover {
+  color: #ff5a7a;
+  background: rgba(255, 90, 122, 0.1);
+}
+
+.modal-body {
+  padding: 20px 28px;
+  overflow-y: auto;
+  flex: 1;
+  color: #c8d0e0;
+  line-height: 1.65;
+  font-size: 14px;
+}
+.modal-body h3 {
+  color: #00e6ff;
+  font-size: 15px;
+  margin: 14px 0 8px;
+  letter-spacing: 0.02em;
+}
+.modal-body h3:first-child { margin-top: 0; }
+.modal-body p { margin: 4px 0; }
+.modal-body strong { color: #fff; }
+.modal-body .tip {
+  background: rgba(255, 200, 60, 0.08);
+  border-left: 3px solid rgba(255, 200, 60, 0.5);
+  padding: 8px 12px;
+  border-radius: 0 6px 6px 0;
+  color: #e8d080;
+  font-size: 13px;
+  margin: 8px 0;
+}
+
+.help-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 13.5px;
+}
+.help-table th, .help-table td {
+  padding: 7px 10px;
+  text-align: left;
+  border-bottom: 1px solid rgba(0, 230, 255, 0.08);
+}
+.help-table th {
+  color: #00e6ff;
+  font-weight: 500;
+  width: 40%;
+}
+.help-table kbd {
+  background: #151b2e;
+  border: 1px solid rgba(200, 208, 224, 0.3);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-family: inherit;
+  font-size: 12px;
+  color: #c8d0e0;
+}
+
+.fail-list {
+  margin: 6px 0 6px 18px;
+  padding: 0;
+}
+.fail-list li { margin-bottom: 3px; }
+
+.diff-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 8px;
+}
+.diff-card {
+  background: rgba(0, 230, 255, 0.04);
+  border: 1px solid rgba(0, 230, 255, 0.15);
+  border-radius: 8px;
+  padding: 12px;
+}
+.diff-card p {
+  font-size: 12.5px;
+  color: #9aa6ba;
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+.diff-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.diff-easy   { background: rgba(0, 200, 120, 0.15); color: #00e080; border: 1px solid rgba(0, 200, 120, 0.4); }
+.diff-medium { background: rgba(255, 180, 60, 0.15); color: #ffb83c; border: 1px solid rgba(255, 180, 60, 0.4); }
+.diff-hard   { background: rgba(255, 70, 90, 0.15);  color: #ff6080; border: 1px solid rgba(255, 70, 90, 0.4); }
+
+.modal-footer {
+  padding: 16px 28px 22px;
+  border-top: 1px solid rgba(0, 230, 255, 0.12);
+  display: flex;
+  justify-content: flex-end;
+}
+.btn-lg {
+  padding: 12px 28px;
+  font-size: 15px;
+  border-radius: 10px;
+}
+
+/* 小屏幕：难度卡竖排 */
+@media (max-width: 520px) {
+  .diff-grid { grid-template-columns: 1fr; }
+}

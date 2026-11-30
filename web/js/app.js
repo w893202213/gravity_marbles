@@ -58,6 +58,14 @@ const bannerText = document.getElementById("status-banner-text");
 const loading = document.getElementById("loading");
 const loadingText = document.getElementById("loading-text");
 
+// 帮助弹窗
+const helpModal = document.getElementById("help-modal");
+const btnHelp = document.getElementById("btn-help");
+const btnHelpClose = document.getElementById("btn-help-close");
+const btnHelpStart = document.getElementById("btn-help-start");
+
+let helpShownThisSession = false;
+
 // ---------- 启动 ----------
 
 let initialized = false;  // init + loadLevel 完成后才允许刷新状态
@@ -88,6 +96,9 @@ async function bootstrap() {
 
     // 绑定事件
     bindEvents();
+
+    // 首次自动弹出玩法说明
+    showHelp();
   } catch (err) {
     console.error("[init] FAILED:", err);
     loadingText.textContent = "加载失败：" + err.message;
@@ -211,7 +222,28 @@ function hitTestField(worldX, worldY) {
 
 // ---------- 事件绑定 ----------
 
+// ---------- 帮助弹窗 ----------
+
+function showHelp() {
+  helpModal.classList.remove("hidden");
+  helpShownThisSession = true;
+}
+
+function hideHelp() {
+  helpModal.classList.add("hidden");
+}
+
+// ---------- 事件 ----------
+
 function bindEvents() {
+  // 帮助弹窗
+  btnHelp.addEventListener("click", showHelp);
+  btnHelpClose.addEventListener("click", hideHelp);
+  btnHelpStart.addEventListener("click", hideHelp);
+  helpModal.addEventListener("click", (e) => {
+    if (e.target === helpModal) hideHelp();
+  });
+
   // 按钮
   btnRun.addEventListener("click", onClickRun);
   btnPause.addEventListener("click", onClickPause);
@@ -236,6 +268,14 @@ function bindEvents() {
 }
 
 function onKeyDown(e) {
+  // 帮助弹窗拦截 Escape 和 F1
+  if (!helpModal.classList.contains("hidden")) {
+    if (e.key === "Escape") { hideHelp(); e.preventDefault(); }
+    return;  // 弹窗打开时忽略其他快捷键
+  }
+
+  if (e.key === "Escape") { showHelp(); e.preventDefault(); return; }
+
   if (e.key === "Delete" || e.key === "Backspace") {
     if (app.selectedPlanetId !== null && app.mode === "paused") {
       bridge.removePlanet(app.selectedPlanetId).then(() => {
