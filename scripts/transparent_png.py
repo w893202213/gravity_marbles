@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 # 水印几何（相对图片高度）：实测该生成器在不同尺寸下按高度等比缩放
 WATERMARK_WIDTH_RATIO = 0.1575
@@ -147,25 +147,114 @@ def build_alpha(img: Image.Image, bg: tuple[int, int, int]) -> Image.Image:
     return ImageChops.multiply(alpha, support)
 
 
+def rounded_mask(img: Image.Image, bg: tuple[int, int, int]) -> Image.Image:
+    """识别圆角矩形底板，按几何重绘 alpha，避免水印压边导致的破角。"""
+    diff = ImageChops.difference(img, Image.new("RGB", img.size, bg))
+    r, g, b = diff.split()
+    shape = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v > 12 else 0)
+    box = shape.getbbox()
+    if box is None:
+        return Image.new("L", img.size, 255)
+    x0, y0, x1, y1 = box
+    px = shape.load()
+
+    def first_x(y: int) -> int:
+        for x in range(x0, x1):
+            if px[x, y] > 128:
+                return x
+        return x1
+
+    def first_y(x: int) -> int:
+        for y in range(y0, y1):
+            if px[x, y] > 128:
+                return y
+        return y1
+
+    radius = round(((first_x(y0) - x0) + (first_y(x0) - y0)) / 2)
+    scale = 4
+    mask = Image.new("L", ((x1 - x0) * scale, (y1 - y0) * scale), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        [0, 0, (x1 - x0) * scale - 1, (y1 - y0) * scale - 1], radius=radius * scale, fill=255
+    )
+    mask = mask.resize((x1 - x0, y1 - y0), Image.LANCZOS)
+    full = Image.new("L", img.size, 0)
+    full.paste(mask, (x0, y0))
+    return full
+
+
+def inpaint_region(
+    img: Image.Image, box: tuple[int, int, int, int], mask: Image.Image, factor: int = 8
+) -> Image.Image:
+    """用水印框四周最近的有效像素做反距离插值，平滑填补，且不越过底板边界。"""
+    w, h = img.size
+    sw, sh = max(1, w // factor), max(1, h // factor)
+    small = img.resize((sw, sh), Image.BOX)
+    small_mask = mask.resize((sw, sh), Image.BOX)
+    bx0, by0, bx1, by1 = (round(v / factor) for v in box)
+    bx0, by0 = max(0, bx0), max(0, by0)
+    bx1, by1 = min(sw, bx1), min(sh, by1)
+    px, mp = small.load(), small_mask.load()
+
+    def nearest(x: int, y: int, dx: int, dy: int):
+        cx, cy, dist = x + dx, y + dy, 1
+        while 0 <= cx < sw and 0 <= cy < sh:
+            if mp[cx, cy] > 128 and not (bx0 <= cx < bx1 and by0 <= cy < by1):
+                return px[cx, cy], dist
+            cx, cy, dist = cx + dx, cy + dy, dist + 1
+        return None, 0
+
+    filled = small.copy()
+    fp = filled.load()
+    for y in range(by0, by1):
+        for x in range(bx0, bx1):
+            total, weight = [0.0, 0.0, 0.0], 0.0
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                color, dist = nearest(x, y, dx, dy)
+                if color is None:
+                    continue
+                step = 1.0 / dist
+                for i in range(3):
+                    total[i] += color[i] * step
+                weight += step
+            if weight:
+                fp[x, y] = tuple(int(round(c / weight)) for c in total)
+
+    patch = filled.crop((bx0, by0, bx1, by1))
+    patch = patch.resize(((bx1 - bx0) * factor, (by1 - by0) * factor), Image.BICUBIC)
+    patch = patch.filter(ImageFilter.GaussianBlur(factor * 0.5))
+    out = img.copy()
+    out.paste(patch, (bx0 * factor, by0 * factor))
+    return out
+
+
 def convert(
     src: Path,
     dst: Path,
     keyed: bool,
     bg_override: tuple[int, int, int] | None = None,
+    tile: bool = False,
 ) -> tuple[float, tuple[int, int, int, int]]:
     img = Image.open(src).convert("RGB")
     box = watermark_box(*img.size)
-    img = erase_watermark(img, box)
 
-    if keyed:
+    if tile:
         bg = bg_override or estimate_background(img)
-        alpha = build_alpha(img, bg)
+        alpha = rounded_mask(img, bg)
+        img = inpaint_region(img, box, alpha)
         out = unpremultiply(img, bg, alpha).convert("RGBA")
         out.putalpha(alpha)
         coverage = sum(alpha.histogram()[16:]) / (img.size[0] * img.size[1])
     else:
-        out = img.convert("RGBA")
-        coverage = 1.0
+        img = erase_watermark(img, box)
+        if keyed:
+            bg = bg_override or estimate_background(img)
+            alpha = build_alpha(img, bg)
+            out = unpremultiply(img, bg, alpha).convert("RGBA")
+            out.putalpha(alpha)
+            coverage = sum(alpha.histogram()[16:]) / (img.size[0] * img.size[1])
+        else:
+            out = img.convert("RGBA")
+            coverage = 1.0
 
     dst.parent.mkdir(parents=True, exist_ok=True)
     out.save(dst, "PNG", optimize=True)
@@ -179,6 +268,7 @@ def main() -> None:
     parser.add_argument("--files", nargs="*", help="只处理指定文件名，默认处理目录下全部 JPG")
     parser.add_argument("--opaque", nargs="*", default=sorted(OPAQUE_FILES), help="保持不透明的文件名")
     parser.add_argument("--bg", help="覆盖背景色估计，格式 R,G,B（背景明显偏白等场景使用）")
+    parser.add_argument("--tile", action="store_true", help="圆角矩形底板模式：几何重建 alpha，并内插填补水印")
     args = parser.parse_args()
 
     src_dir = Path(args.src_dir)
@@ -193,9 +283,13 @@ def main() -> None:
             print(f"跳过（不存在）：{src}")
             continue
         coverage, box = convert(
-            src, out_dir / f"{src.stem}.png", keyed=name not in opaque, bg_override=bg_override
+            src,
+            out_dir / f"{src.stem}.png",
+            keyed=name not in opaque,
+            bg_override=bg_override,
+            tile=args.tile,
         )
-        mode = "不透明" if name in opaque else "透明"
+        mode = "圆角底板" if args.tile else ("不透明" if name in opaque else "透明")
         print(f"{name} -> {src.stem}.png [{mode}] 水印框={box} 有效像素={coverage:.1%}")
 
 
