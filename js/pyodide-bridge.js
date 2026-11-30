@@ -91,8 +91,14 @@ import json
 _dict = json.loads(${JSON.stringify(JSON.stringify(data))})
 _level = level_from_dict(_dict)
 engine = Engine(_level)
+print("[py] level:", _level.width, _level.height,
+      "goal=(", _level.goal.x, _level.goal.y, ")",
+      "goal_radius=", _level.goal_radius,
+      "start=(", _level.start.x, _level.start.y, ")",
+      "planets=", len(engine.planets()))
 `);
   _engineReady = true;
+  console.log("[bridge] loadLevel OK:", levelName);
 }
 
 // ---------- 物理 ----------

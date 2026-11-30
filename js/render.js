@@ -1,228 +1,175 @@
 /**
- * Canvas 2D 渲染 —— 10 个视觉元素全部原生绘制。
- * 绘制顺序（按坐标系分两段）：
- *   [屏幕坐标系] 清屏 → 背景星空 → 边界 → 小球 → 恢复
- *   [世界坐标系] 引力场 → 起点/终点 → 行星 → ghost → 轨迹
+ * Canvas 2D 渲染：10 个视觉元素全部原生绘制。
+ *
+ * 关键约定：
+ *   - 世界坐标系（通过 ctx.setTransform(scale,0,0,scale,offsetX,offsetY) 进入）：
+ *     行星半径、goal_radius 等场景数据保持世界单位值。
+ *   - 屏幕像素固定：所有线宽/描边/小 marker 的 radius 都使用
+ *     screenPixel / scale 换算到世界坐标系，确保不同 scale 下视觉粗细一致。
+ *   - 小球用固定屏幕半径（不用世界单位），绘制在屏幕坐标系段内。
  */
+
 import { sampleGrid } from "./gravity-field.js";
 
-// ---------- 常量 ----------
+// ---------- 常量（屏幕像素） ----------
+const MARBLE_PX = 11;               // 小球视觉半径（固定屏幕像素）
+const LINE_BASE = 1.8;              // 所有线的基础屏幕宽度（世界坐标系里会除以 scale）
+const START_RADIUS_PX = 14;         // 起点 marker 屏幕半径
+const GOAL_STROKE_PX = 3;           // goal 外描边屏幕宽度
+const GOAL_RING_PX = 1.5;           // goal 内描边屏幕宽度
+const GHOST_STROKE_PX = 2;          // ghost 描边屏幕宽度
+const GRAVITY_FIELD_MIN_PX = 6;     // 箭头最小像素长度（避免太近行星方向模糊）
 
-const COLORS = {
-  fieldBgTop: "#040812",
-  fieldBgMid: "#070c1a",
-  fieldBgBot: "#040610",
-  fieldBorder: "#00e6ff",
-  marbleInner: "#ffffff",
-  marbleMid: "#8afffb",
-  marbleOuter: "#00d4e0",
-  marbleGlow: "rgba(0, 230, 255, 0.6)",
-  trail: "rgba(138, 255, 251, 0.75)",
-  startFill: "#6a7588",
-  startStroke: "#6a7588",
-  goal: "#00f5a0",
-  star: "rgba(255, 255, 255, 0.7)",
-  ghostDash: "#ff8844",
-  ghostFill: "rgba(255, 136, 68, 0.18)",
-  arrow: "rgba(160, 220, 255, 0.65)",
-  arrowHead: "rgba(180, 240, 255, 0.85)",
-};
+// ---------- 主入口 ----------
 
-const MARBLE_PX = 10;        // 小球固定屏幕半径
-const STAR_SEED = 20261130;  // 固定种子，保证星空可重现
-
-// ---------- 工具 ----------
-
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/**
- * 行星 mass → HSL。
- * 低 mass：色相 280（紫），亮度 30%
- * 高 mass：色相 0 → 50（红/黄），亮度 70%
- */
-function massToColor(mass, massMax) {
-  if (massMax <= 0) massMax = 1;
-  const t = Math.min(1, Math.max(0, mass / massMax));
-  let h;
-  if (t < 0.5) h = 280 - 560 * t;
-  else         h = 0 + 100 * (t - 0.5);
-  const l = 30 + 40 * t;
-  return { h, s: 85, l };
-}
-
-function hsl(h, s, l) { return `hsl(${h.toFixed(1)}, ${s}%, ${l}%)`; }
-
-// ---------- 入口 ----------
-
-/**
- * 单帧绘制。
- * @param {CanvasRenderingContext2D} ctx
- * @param {object} app  —— 含 level, scale, offset, planets, trajectory, ghost, state, massMax
- */
 export function draw(ctx, app) {
-  const canvas = ctx.canvas;
-  const { level, scale, offset } = app;
+  const { scale, offset, canvasW, canvasH, level, planets, state, trajectory } = app;
   if (!level) return;
 
-  // ---------- 段 1：屏幕坐标系 ----------
+  // ====== 段 1：屏幕像素坐标系 ======
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  drawBackground(ctx, canvas);
-  drawBorder(ctx, level, scale, offset);
-
-  if (app.state) drawMarble(ctx, app.state.position, scale, offset);
-
+  ctx.clearRect(0, 0, canvasW, canvasH);
+  drawBackground(ctx, canvasW, canvasH);
   ctx.restore();
 
-  // ---------- 段 2：世界坐标系 ----------
+  // ====== 段 2：世界坐标系 ======
   ctx.save();
-  ctx.translate(offset.x, offset.y);
-  ctx.scale(scale, scale);
+  ctx.setTransform(scale, 0, 0, scale, offset.x, offset.y);
 
-  drawGravityField(ctx, app);
-  drawStart(ctx, level.start);
-  drawGoal(ctx, level.goal, level.goal_radius);
-  drawPlanets(ctx, app.planets || [], app.massMax || 1);
-  if (app.ghost) drawGhost(ctx, app.ghost);
-  drawTrajectory(ctx, app.trajectory || []);
+  drawGravityField(ctx, planets, level, scale);
+  drawTrajectory(ctx, trajectory, scale);
+  drawStart(ctx, level.start, scale);
+  drawGoal(ctx, level.goal, level.goal_radius, scale);
+  drawPlanets(ctx, planets, app.massMax, scale);
+  drawGhost(ctx, app.ghost, scale);
+  drawBoundary(ctx, level, scale);
 
   ctx.restore();
+
+  // ====== 段 3：屏幕像素坐标系 ======
+  // 小球画在屏幕坐标系，保持固定像素大小
+  if (state) {
+    const sx = state.position.x * scale + offset.x;
+    const sy = state.position.y * scale + offset.y;
+    drawMarble(ctx, sx, sy);
+  }
 }
 
-// ---------- 屏幕坐标系绘制 ----------
+// ---------- 背景 ----------
 
-function drawBackground(ctx, canvas) {
-  const g = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-  g.addColorStop(0, COLORS.fieldBgTop);
-  g.addColorStop(0.5, COLORS.fieldBgMid);
-  g.addColorStop(1, COLORS.fieldBgBot);
+function drawBackground(ctx, w, h) {
+  // 深蓝渐变
+  const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.1, w / 2, h / 2, Math.max(w, h) * 0.7);
+  g.addColorStop(0, "#0a1a2e");
+  g.addColorStop(1, "#040810");
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, w, h);
 
-  const rand = mulberry32(STAR_SEED);
-  const w = canvas.width, h = canvas.height;
-  const numStars = Math.floor((w * h) / 3500);
-  ctx.fillStyle = COLORS.star;
-  for (let i = 0; i < numStars; i++) {
-    ctx.globalAlpha = 0.3 + rand() * 0.6;
+  // 固定种子散点星（伪随机，可重现）
+  ctx.fillStyle = "rgba(200, 230, 255, 0.55)";
+  let x = 1, y = 1;
+  for (let i = 0; i < 180; i++) {
+    x = (x * 1103515245 + 12345) & 0x7fffffff;
+    y = (y * 1103515245 + 12345) & 0x7fffffff;
+    const px = (x % w);
+    const py = (y % h);
+    const r = ((x >> 3) % 3) + 0.5;  // 0.5, 1.5, 2.5
+    ctx.globalAlpha = 0.3 + ((x >> 5) & 0x7) * 0.08;
     ctx.beginPath();
-    ctx.arc(rand() * w, rand() * h, rand() * 1.2 + 0.3, 0, Math.PI * 2);
+    ctx.arc(px, py, r, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = 1.0;
 }
 
-function drawBorder(ctx, level, scale, offset) {
-  const w = level.width * scale;
-  const h = level.height * scale;
+// ---------- 边界（霓虹描边） ----------
+
+function drawBoundary(ctx, level, scale) {
+  const lw = LINE_BASE / scale;  // 世界单位线宽
+
   ctx.save();
-  ctx.strokeStyle = COLORS.fieldBorder;
-  ctx.shadowColor = COLORS.fieldBorder;
-  ctx.shadowBlur = 16;
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(offset.x, offset.y, w, h);
+  ctx.shadowColor = "#4ad8ff";
+  ctx.shadowBlur = 16 / scale;  // 世界单位 glow 大小
+  ctx.strokeStyle = "#4ad8ff";
+  ctx.lineWidth = lw;
+  ctx.strokeRect(0, 0, level.width, level.height);
   ctx.restore();
+
+  // 内侧第二道更淡的描边，增强霓虹感
+  ctx.strokeStyle = "rgba(120, 220, 255, 0.25)";
+  ctx.lineWidth = (LINE_BASE * 0.35) / scale;
+  ctx.strokeRect(lw, lw, level.width - lw * 2, level.height - lw * 2);
 }
 
-function drawMarble(ctx, pos, scale, offset) {
-  const sx = pos.x * scale + offset.x;
-  const sy = pos.y * scale + offset.y;
-  ctx.save();
-  ctx.shadowColor = COLORS.marbleGlow;
-  ctx.shadowBlur = 20;
-  const grd = ctx.createRadialGradient(
-    sx - MARBLE_PX * 0.35, sy - MARBLE_PX * 0.35, MARBLE_PX * 0.1,
-    sx, sy, MARBLE_PX,
-  );
-  grd.addColorStop(0, COLORS.marbleInner);
-  grd.addColorStop(0.4, COLORS.marbleMid);
-  grd.addColorStop(1, COLORS.marbleOuter);
-  ctx.fillStyle = grd;
-  ctx.beginPath();
-  ctx.arc(sx, sy, MARBLE_PX, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
+// ---------- 引力场网格 ----------
 
-// ---------- 世界坐标系绘制 ----------
+function drawGravityField(ctx, planets, level, scale) {
+  if (!planets || planets.length === 0) return;
 
-function drawGravityField(ctx, app) {
-  const planets = app.planets || [];
-  if (planets.length === 0) return;
+  const cols = 20, rows = 15;
+  const gridW = sampleGrid(planets, level.gravity_constant, level.width, level.height, cols, rows);
 
-  const grid = sampleGrid(
-    planets,
-    app.level.gravity_constant,
-    app.level.width,
-    app.level.height,
-    20, 15,
-  );
-  const rows = grid.length;
-  const cols = grid[0].length;
-  const cellW = app.level.width / (cols - 1 || 1);
-  const cellH = app.level.height / (rows - 1 || 1);
-
+  // 找最大模长做归一化（让箭头长度分布在 6–28 px 之间）
   let maxMag = 0;
-  for (const row of grid) {
-    for (const c of row) {
-      const m2 = c.ax * c.ax + c.ay * c.ay;
-      if (m2 > maxMag) maxMag = m2;
+  for (let i = 0; i < rows; i++)
+    for (let j = 0; j < cols; j++) {
+      const m = Math.hypot(gridW[i][j].ax, gridW[i][j].ay);
+      if (m > maxMag) maxMag = m;
     }
-  }
-  maxMag = Math.sqrt(maxMag);
-  if (maxMag < 1e-12) return;
+  if (maxMag < 1e-12) return;  // 零场
 
-  const MAX_LEN = Math.min(cellW, cellH) * 0.45;
+  const cellW = level.width / cols;
+  const cellH = level.height / rows;
+  const arrowLenPxMax = 26;
+  const arrowLenWMax = arrowLenPxMax / scale;
 
   ctx.save();
-  ctx.strokeStyle = COLORS.arrow;
-  ctx.lineWidth = 0.08;
-  ctx.fillStyle = COLORS.arrowHead;
+  ctx.strokeStyle = "rgba(160, 220, 255, 0.75)";
+  ctx.fillStyle = "rgba(160, 220, 255, 0.75)";
+  ctx.lineWidth = (LINE_BASE * 0.5) / scale;  // 比主线更细
+  ctx.lineCap = "round";
 
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const gx = c * cellW;
-      const gy = r * cellH;
-      const { ax, ay } = grid[r][c];
-      const mag = Math.sqrt(ax * ax + ay * ay);
-      if (mag < 1e-12) continue;
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      const { ax, ay } = gridW[i][j];
+      const mag = Math.hypot(ax, ay);
+      if (mag < 1e-10) continue;
 
-      // 跳过落在行星内部的采样点
-      let inside = false;
+      const cx = (j + 0.5) * cellW;
+      const cy = (i + 0.5) * cellH;
+      const ux = ax / mag, uy = ay / mag;
+
+      // 箭头长度：6–26 px（屏幕），世界单位 = px / scale
+      const t = Math.min(1, mag / maxMag);
+      const lenW = (GRAVITY_FIELD_MIN_PX + t * (arrowLenPxMax - GRAVITY_FIELD_MIN_PX)) / scale;
+
+      const ex = cx + ux * lenW;
+      const ey = cy + uy * lenW;
+
+      // 只画在游戏场内部且离行星表面 ≥ 1 格的箭头（避免行星周围一团乱）
+      let blocked = false;
       for (const p of planets) {
-        const dx = gx - p.position.x;
-        const dy = gy - p.position.y;
-        if (dx * dx + dy * dy < p.radius * p.radius) { inside = true; break; }
+        const d2 = (cx - p.position.x) ** 2 + (cy - p.position.y) ** 2;
+        if (d2 < (p.radius + cellW * 0.6) ** 2) { blocked = true; break; }
       }
-      if (inside) continue;
+      if (blocked) continue;
 
-      const ux = ax / mag;
-      const uy = ay / mag;
-      const len = MAX_LEN * (mag / maxMag);
-      const ex = gx + ux * len;
-      const ey = gy + uy * len;
-
+      // 线段
       ctx.beginPath();
-      ctx.moveTo(gx, gy);
+      ctx.moveTo(cx - ux * lenW * 0.35, cy - uy * lenW * 0.35);
       ctx.lineTo(ex, ey);
       ctx.stroke();
 
-      const headLen = Math.max(len * 0.22, cellW * 0.08);
-      const ang = Math.atan2(uy, ux);
+      // 箭头头部（小三角，世界单位）
+      const headW = Math.max(3 / scale, lenW * 0.3);
+      const hx = -uy, hy = ux;  // 旋转 90°
       ctx.beginPath();
       ctx.moveTo(ex, ey);
-      ctx.lineTo(ex - headLen * Math.cos(ang - 0.4), ey - headLen * Math.sin(ang - 0.4));
-      ctx.lineTo(ex - headLen * Math.cos(ang + 0.4), ey - headLen * Math.sin(ang + 0.4));
+      ctx.lineTo(ex - ux * headW + hx * headW * 0.5,
+                 ey - uy * headW + hy * headW * 0.5);
+      ctx.lineTo(ex - ux * headW - hx * headW * 0.5,
+                 ey - uy * headW - hy * headW * 0.5);
       ctx.closePath();
       ctx.fill();
     }
@@ -230,111 +177,17 @@ function drawGravityField(ctx, app) {
   ctx.restore();
 }
 
-function drawStart(ctx, p) {
+// ---------- 轨迹 ----------
+
+function drawTrajectory(ctx, trajectory, scale) {
+  if (!trajectory || trajectory.length < 2) return;
+
+  const lw = LINE_BASE / scale;
   ctx.save();
-  ctx.strokeStyle = COLORS.startStroke;
-  ctx.lineWidth = 0.4;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, 1.2, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = COLORS.startFill;
-  ctx.globalAlpha = 0.6;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, 0.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawGoal(ctx, goal, radius) {
-  ctx.save();
-  // 外发光
-  const g = ctx.createRadialGradient(
-    goal.x, goal.y, radius * 0.2,
-    goal.x, goal.y, radius * 1.6,
-  );
-  g.addColorStop(0, "rgba(0, 245, 160, 0.35)");
-  g.addColorStop(1, "rgba(0, 245, 160, 0)");
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(goal.x, goal.y, radius * 1.6, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 主体圆
-  ctx.strokeStyle = COLORS.goal;
-  ctx.shadowColor = COLORS.goal;
-  ctx.shadowBlur = 12;
-  ctx.lineWidth = 0.6;
-  ctx.beginPath();
-  ctx.arc(goal.x, goal.y, radius, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // 十字辐射光
-  ctx.lineWidth = 0.25;
-  for (let i = 0; i < 8; i++) {
-    const ang = (Math.PI / 4) * i;
-    const inner = radius * 1.1;
-    const outer = radius * 1.5;
-    ctx.beginPath();
-    ctx.moveTo(goal.x + Math.cos(ang) * inner, goal.y + Math.sin(ang) * inner);
-    ctx.lineTo(goal.x + Math.cos(ang) * outer, goal.y + Math.sin(ang) * outer);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function drawPlanets(ctx, planets, massMax) {
-  for (const p of planets) {
-    const { x, y } = p.position;
-    const { h, s, l } = massToColor(p.mass, massMax);
-    ctx.save();
-
-    ctx.shadowColor = hsl(h, s, l);
-    ctx.shadowBlur = Math.max(6, p.radius * 0.8);
-
-    const grd = ctx.createRadialGradient(
-      x - p.radius * 0.3, y - p.radius * 0.3, p.radius * 0.1,
-      x, y, p.radius,
-    );
-    grd.addColorStop(0, hsl(h, s, Math.min(90, l + 30)));
-    grd.addColorStop(0.6, hsl(h, s, l));
-    grd.addColorStop(1, hsl(h, s, Math.max(15, l - 25)));
-
-    ctx.fillStyle = grd;
-    ctx.beginPath();
-    ctx.arc(x, y, p.radius, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = hsl(h, s, Math.max(10, l - 35));
-    ctx.lineWidth = p.radius * 0.08;
-    ctx.stroke();
-    ctx.restore();
-  }
-}
-
-function drawGhost(ctx, ghost) {
-  const { position, radius } = ghost;
-  ctx.save();
-  ctx.strokeStyle = COLORS.ghostDash;
-  ctx.setLineDash([6, 4]);
-  ctx.lineWidth = 0.5;
-  ctx.beginPath();
-  ctx.arc(position.x, position.y, radius, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = COLORS.ghostFill;
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.arc(position.x, position.y, radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawTrajectory(ctx, trajectory) {
-  if (trajectory.length < 2) return;
-  ctx.save();
-  ctx.strokeStyle = COLORS.trail;
-  ctx.lineWidth = 0.35;
+  ctx.shadowColor = "#8afffb";
+  ctx.shadowBlur = 8 / scale;
+  ctx.strokeStyle = "rgba(138, 255, 251, 0.85)";
+  ctx.lineWidth = lw;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.beginPath();
@@ -344,4 +197,157 @@ function drawTrajectory(ctx, trajectory) {
   }
   ctx.stroke();
   ctx.restore();
+}
+
+// ---------- 起点 marker ----------
+
+function drawStart(ctx, pos, scale) {
+  const r = START_RADIUS_PX / scale;
+  const lw = (LINE_BASE * 0.7) / scale;
+  ctx.save();
+  ctx.strokeStyle = "rgba(200, 220, 240, 0.6)";
+  ctx.fillStyle = "rgba(200, 220, 240, 0.15)";
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fill();
+  ctx.restore();
+}
+
+// ---------- 终点（霓虹圆 + 十字辐射光） ----------
+
+function drawGoal(ctx, center, radius, scale) {
+  const strokeLw = GOAL_STROKE_PX / scale;
+  const ringLw = GOAL_RING_PX / scale;
+
+  ctx.save();
+  ctx.shadowColor = "#5dff7a";
+  ctx.shadowBlur = 24 / scale;
+  ctx.strokeStyle = "#5dff7a";
+  ctx.lineWidth = strokeLw;
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // 内侧半透明填充
+  ctx.save();
+  ctx.fillStyle = "rgba(93, 255, 122, 0.12)";
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 内侧同心圆（小一圈，暗一些）
+  ctx.strokeStyle = "rgba(93, 255, 122, 0.45)";
+  ctx.lineWidth = ringLw;
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, radius * 0.55, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 十字辐射光（4 条短线，世界单位长度 = 80px/scale）
+  const rayLen = 80 / scale;
+  ctx.strokeStyle = "rgba(93, 255, 122, 0.25)";
+  ctx.lineWidth = ringLw * 0.7;
+  ctx.beginPath();
+  ctx.moveTo(center.x - radius - 6 / scale, center.y);
+  ctx.lineTo(center.x - radius - rayLen, center.y);
+  ctx.moveTo(center.x + radius + 6 / scale, center.y);
+  ctx.lineTo(center.x + radius + rayLen, center.y);
+  ctx.moveTo(center.x, center.y - radius - 6 / scale);
+  ctx.lineTo(center.x, center.y - radius - rayLen);
+  ctx.moveTo(center.x, center.y + radius + 6 / scale);
+  ctx.lineTo(center.x, center.y + radius + rayLen);
+  ctx.stroke();
+}
+
+// ---------- 行星 ----------
+
+function drawPlanets(ctx, planets, massMax, scale) {
+  for (const p of planets) {
+    const color = massToColor(p.mass, massMax);
+    const r = p.radius;  // 世界单位，来自关卡数据
+    const strokeLw = (LINE_BASE * 0.8) / scale;
+
+    ctx.save();
+    ctx.shadowColor = color.glow;
+    ctx.shadowBlur = Math.max(10, r * 0.5);
+    ctx.fillStyle = color.fill;
+    ctx.beginPath();
+    ctx.arc(p.position.x, p.position.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = color.stroke;
+    ctx.lineWidth = strokeLw;
+    ctx.stroke();
+    ctx.restore();
+
+    // 内侧高光层（径向渐变叠加，增强质感）
+    const grd = ctx.createRadialGradient(
+      p.position.x - r * 0.25, p.position.y - r * 0.25, r * 0.1,
+      p.position.x, p.position.y, r,
+    );
+    grd.addColorStop(0, "rgba(255,255,255,0.35)");
+    grd.addColorStop(0.5, "rgba(255,255,255,0.05)");
+    grd.addColorStop(1, "rgba(0,0,0,0.35)");
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(p.position.x, p.position.y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function massToColor(mass, massMax) {
+  const t = Math.min(1, Math.max(0, mass / Math.max(massMax, 1)));
+  // t=0 → 冷色（紫红 H=290 L=30），t=1 → 暖色（橙红 H=10 L=70）
+  const h = 290 - t * 280;    // 290 → 10
+  const l = 28 + t * 42;      // 28% → 70%
+  const hsl = `hsl(${h.toFixed(0)}, 85%, ${l.toFixed(0)}%)`;
+  const hslStroke = `hsl(${h.toFixed(0)}, 75%, ${(l + 15).toFixed(0)}%)`;
+  const hslGlow = `hsl(${h.toFixed(0)}, 90%, ${(l + 20).toFixed(0)}%)`;
+  return { fill: hsl, stroke: hslStroke, glow: hslGlow };
+}
+
+// ---------- Ghost 预览（半透明虚线圆） ----------
+
+function drawGhost(ctx, ghost, scale) {
+  if (!ghost) return;
+  const r = ghost.radius;
+  const lw = GHOST_STROKE_PX / scale;
+  ctx.save();
+  ctx.setLineDash([8 / scale, 6 / scale]);
+  ctx.strokeStyle = "rgba(255, 255, 200, 0.8)";
+  ctx.fillStyle = "rgba(255, 255, 200, 0.15)";
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.arc(ghost.position.x, ghost.position.y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fill();
+  ctx.restore();
+}
+
+// ---------- 小球（屏幕像素坐标系） ----------
+
+function drawMarble(ctx, sx, sy) {
+  ctx.save();
+  ctx.shadowColor = "#8afffb";
+  ctx.shadowBlur = 22;
+
+  // 径向渐变：中心白 → 青蓝 → 深蓝
+  const grd = ctx.createRadialGradient(sx - MARBLE_PX * 0.35, sy - MARBLE_PX * 0.35, 1, sx, sy, MARBLE_PX);
+  grd.addColorStop(0.0, "#ffffff");
+  grd.addColorStop(0.35, "#8afffb");
+  grd.addColorStop(1.0, "#1a4e6e");
+
+  ctx.fillStyle = grd;
+  ctx.beginPath();
+  ctx.arc(sx, sy, MARBLE_PX, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 表面高光点
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.beginPath();
+  ctx.arc(sx - MARBLE_PX * 0.4, sy - MARBLE_PX * 0.4, MARBLE_PX * 0.22, 0, Math.PI * 2);
+  ctx.fill();
 }
