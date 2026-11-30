@@ -97,11 +97,11 @@ async function bootstrap() {
 // ---------- 关卡 ----------
 
 function setupLevelSelect() {
-  for (const name of LEVELS) {
+  for (const l of LEVELS) {
     const opt = document.createElement("option");
-    opt.value = name;
-    opt.textContent = name;
-    if (name === DEFAULT_LEVEL) opt.selected = true;
+    opt.value = l.id;
+    opt.textContent = l.label;
+    if (l.id === DEFAULT_LEVEL) opt.selected = true;
     levelSelect.appendChild(opt);
   }
 }
