@@ -1,13 +1,10 @@
 /**
- * Pyodide 桥接：启动 Pyodide，把 Python 引擎源码（内联在 _inline-data.js）
- * 写到 Pyodide FS，然后通过 pyodide.runPython 调用 Python Engine。
+ * pyodide-bridge.js — 连接浏览器前端与 Python 物理引擎（Pyodide）。
  *
- * 关卡数据也内联在 _inline-data.js，不需要 fetch 任何文件，
- * 因此 file:// 协议（双击 index.html）和 http:// 协议都能正常工作。
- *
- * 关卡自适应：loadLevel/reloadLevel 接受 canvasW/canvasH，把关卡内所有
- * 坐标按比例缩放到画布尺寸。这样物理边界（出界判定）和渲染边界完全重合，
- * scale ≈ 1，offset ≈ 0，游戏场铺满整个 canvas。
+ * 关键设计：
+ *   关卡物理世界**永远保持原始尺寸**（默认 800×600）。
+ *   浏览器 canvas 尺寸可变，由 app.js 的 scale/offset 做等比缩放 + 居中。
+ *   这样 sweet spot 在任何屏幕上都成立，物理世界不自欺欺人。
  */
 
 import { PY_MODULE_CONTENTS } from "./_inline-data.js";
@@ -15,44 +12,19 @@ import { LEVELS } from "./_inline-data.js";
 
 let pyodide = null;
 let readyPromise = null;
+let _engineReady = false;
+
+let _currentLevelData = null;   // 当前关卡原始 JSON（800×600，不变）
+let _levelName = null;
+let _playerPlanets = [];        // 玩家行星的物理世界坐标（永远在 800×600 里）
 
 const PY_MODULE_FILES = [
   "__init__.py", "vec2.py", "model.py", "physics.py", "level.py", "engine.py",
 ];
 
-// ---------- 内部状态 ----------
-let _engineReady = false;
-let _originalLevelData = null;   // 关卡文件原始 JSON（未缩放）
-let _levelName = null;
-let _scaleSX = 1;                // 当前关卡 x 缩放（原始 width → canvasW）
-let _scaleSY = 1;                // 当前关卡 y 缩放
-let _playerPlanets = [];         // 玩家放置的行星（保存原始坐标系相对位置）
-
 function _checkReady() {
   if (!pyodide) throw new Error("Pyodide 未初始化");
   if (!_engineReady) throw new Error("关卡未加载，请先调用 loadLevel()");
-}
-
-// ---------- 工具：缩放关卡 JSON ----------
-
-function _scaleLevelData(data, canvasW, canvasH) {
-  const sx = canvasW / data.width;
-  const sy = canvasH / data.height;
-  const sMin = Math.min(sx, sy);
-
-  const d = JSON.parse(JSON.stringify(data));  // 深拷贝
-  d.width = canvasW;
-  d.height = canvasH;
-  d.start.x *= sx; d.start.y *= sy;
-  d.goal.x *= sx; d.goal.y *= sy;
-  d.goal_radius *= sMin;
-  for (const p of d.planets) {
-    p.position.x *= sx;
-    p.position.y *= sy;
-    p.radius *= sMin;
-    // mass 不变；id 保持不变（Python 端只在 reset 时用到）
-  }
-  return d;
 }
 
 // ---------- init ----------
@@ -75,7 +47,7 @@ sys.path.insert(0, "/home/pyodide")
 `);
     pyodide.FS.mkdir("/home/pyodide/gravity_marbles");
 
-    // 逐个写入（Python 源码内联在 PY_MODULE_CONTENTS，不需要 fetch）
+    // 逐个写入（Python 源码内联在 PY_MODULE_CONTENTS）
     for (const fname of PY_MODULE_FILES) {
       const text = PY_MODULE_CONTENTS[fname];
       if (!text) throw new Error(`内联数据缺少 ${fname}`);
@@ -111,75 +83,36 @@ sys.path.insert(0, "/home/pyodide")
 
 // ---------- 关卡 ----------
 
-export async function loadLevel(levelName, canvasW, canvasH) {
+export async function loadLevel(levelName, /* canvasW, canvasH — 不再需要 */) {
   if (!pyodide) throw new Error("Pyodide 未初始化");
   _levelName = levelName;
   _playerPlanets = [];  // 切换关卡时清空玩家行星
 
-  // 从内联关卡数据查（完全不需要 fetch）
   const entry = LEVELS.find(l => l.id === levelName);
   if (!entry) throw new Error(`未知关卡: ${levelName}`);
-  const data = JSON.parse(JSON.stringify(entry.data));  // 深拷贝
+  const data = JSON.parse(JSON.stringify(entry.data));
 
-  _originalLevelData = data;
+  // 关卡永远保持原始尺寸（默认 800×600），不做任何缩放
+  _currentLevelData = data;
 
-  await _applyLevelData(data, canvasW, canvasH);
-  console.log("[bridge] loadLevel OK:", levelName, "canvas=", canvasW, "x", canvasH);
-}
-
-// resize 时重建关卡（保留玩家行星的相对位置）
-export async function reloadLevel(canvasW, canvasH) {
-  if (!_originalLevelData) return;
-
-  // 先把当前玩家行星（JS 世界坐标）转成新 canvas 尺寸下的坐标
-  // 玩家行星坐标是在上一次 _scaleSX/_scaleSY 下缩放后的，
-  // 现在要转成新的 canvasW/canvasH：
-  //   newX = oldX * (canvasW / (_originalLevelData.width * _scaleSX))
-  // 简化：直接用 _scaleSX / _scaleSY 的倒数乘新 canvasW/canvasH 的比例
-  const oldSX = _scaleSX, oldSY = _scaleSY;
-  const newSX = canvasW / _originalLevelData.width;
-  const newSY = canvasH / _originalLevelData.height;
-  const sMinOld = Math.min(oldSX, oldSY);
-  const sMinNew = Math.min(newSX, newSY);
-
-  const migrated = _playerPlanets.map(p => ({
-    // p.position.x 是旧 canvas 尺寸下的世界坐标
-    // 原始关卡 width 下的相对坐标 = p.position.x / oldSX
-    // 新 canvas 下的坐标 = 原始相对 * newSX
-    x: p.position.x / oldSX * newSX,
-    y: p.position.y / oldSY * newSY,
-    radius: p.radius / sMinOld * sMinNew,
-    mass: p.mass,
-  }));
-
-  await _applyLevelData(_originalLevelData, canvasW, canvasH);
-
-  // 把迁移后的玩家行星重新放回 engine
-  for (const p of migrated) {
-    pyodide.runPython(`
-engine.place_planet(Vec2(${p.x}, ${p.y}), ${p.mass}, ${p.radius})
-`);
-  }
-  _playerPlanets = migrated;  // 坐标已更新为新 canvas 尺寸
-  console.log("[bridge] reloadLevel OK:", canvasW, "x", canvasH,
-    "planets kept:", migrated.length);
-}
-
-async function _applyLevelData(originalData, canvasW, canvasH) {
-  const scaled = _scaleLevelData(originalData, canvasW, canvasH);
-  _scaleSX = canvasW / originalData.width;
-  _scaleSY = canvasH / originalData.height;
-
+  // 给 Python Engine 构建关卡
   pyodide.runPython(`
 import json
-_dict = json.loads(${JSON.stringify(JSON.stringify(scaled))})
+_dict = json.loads(${JSON.stringify(JSON.stringify(data))})
 _level = level_from_dict(_dict)
 engine = Engine(_level)
-print("[py] level:", _level.width, _level.height,
-      "goal=(", _level.goal.x, _level.goal.y, ")",
-      "planets=", len(engine.planets()))
+print("[py] level:", _level.width, "x", _level.height,
+      "goal=(", _level.goal.x, _level.goal.y, ")")
 `);
   _engineReady = true;
+  console.log("[bridge] loadLevel OK:", levelName);
+}
+
+// resize 时 —— 物理世界不变，玩家行星坐标不变，只是不重建
+export async function reloadLevel(/* canvasW, canvasH — 都不再需要 */) {
+  // 关卡物理世界不变，Python Engine 状态不变，玩家行星不变
+  // 所以这里什么都不用做（app.js 会自己 recomputeScale + draw）
+  console.log("[bridge] reloadLevel — 物理世界不变，跳过");
 }
 
 // ---------- 物理 ----------
@@ -192,7 +125,6 @@ export async function step() {
 export async function reset() {
   _checkReady();
   pyodide.runPython("engine.reset()");
-  // 重置 = 清空玩家行星，恢复关卡初始状态
   _playerPlanets = [];
 }
 
@@ -200,10 +132,10 @@ export async function reset() {
 
 export async function placePlanet(x, y, mass, radius) {
   _checkReady();
+  // x, y, radius 都是物理世界单位（800×600 里的值）
   const id = pyodide.runPython(`
 engine.place_planet(Vec2(${x}, ${y}), ${mass}, ${radius}).id
 `);
-  // 记录玩家行星（保存当前世界坐标，resize 时用于迁移）
   _playerPlanets.push({ position: { x, y }, mass, radius, id });
   return id;
 }
@@ -211,7 +143,6 @@ engine.place_planet(Vec2(${x}, ${y}), ${mass}, ${radius}).id
 export async function movePlanet(id, x, y) {
   _checkReady();
   pyodide.runPython(`engine.move_planet(${id}, Vec2(${x}, ${y}))`);
-  // 更新记录
   for (const p of _playerPlanets) {
     if (p.id === id) { p.position = { x, y }; break; }
   }
@@ -225,30 +156,43 @@ export async function removePlanet(id) {
 
 // ---------- 查询 ----------
 
-export function status() {
+export function level() {
+  return _currentLevelData;  // 800×600 原始数据
+}
+
+export async function state() {
+  _checkReady();
+  const js = pyodide.runPython(`
+_state = engine.state()
+{
+  "x": _state.position.x,
+  "y": _state.position.y,
+  "vx": _state.velocity.x,
+  "vy": _state.velocity.y,
+  "step": _state.step,
+  "status": _state.status.value,
+}
+`);
+  return {
+    position: { x: js.x, y: js.y },
+    velocity: { x: js.vx, y: js.vy },
+    step: js.step,
+    status: js.status,
+  };
+}
+
+export async function status() {
   _checkReady();
   return pyodide.runPython("engine.status().value");
 }
 
-export function state() {
+export async function planets() {
   _checkReady();
-  const r = pyodide.runPython(`
-_s = engine.state()
-(_s.position.x, _s.position.y, _s.velocity.x, _s.velocity.y, _s.step, _s.status.value)
+  const arr = pyodide.runPython(`
+engine.planets()
 `);
-  return {
-    position: { x: r[0], y: r[1] },
-    velocity: { x: r[2], y: r[3] },
-    step: r[4],
-    status: r[5],
-  };
-}
-
-export function planets() {
-  _checkReady();
-  const list = pyodide.runPython("engine.planets()");
   const out = [];
-  for (const p of list) {
+  for (const p of arr) {
     out.push({
       id: p.id,
       position: { x: p.position.x, y: p.position.y },
@@ -259,32 +203,8 @@ export function planets() {
   return out;
 }
 
-export function trajectory() {
+export async function trajectory() {
   _checkReady();
-  const list = pyodide.runPython("engine.trajectory()");
-  const out = [];
-  for (const v of list) {
-    out.push({ x: v.x, y: v.y });
-  }
-  return out;
-}
-
-export function level() {
-  _checkReady();
-  const r = pyodide.runPython(`
-l = engine.level
-(l.width, l.height,
- l.start.x, l.start.y,
- l.goal.x, l.goal.y, l.goal_radius,
- l.initial_velocity.x, l.initial_velocity.y,
- l.damping, l.gravity_constant, l.dt, l.max_steps)
-`);
-  return {
-    width: r[0], height: r[1],
-    start: { x: r[2], y: r[3] },
-    goal: { x: r[4], y: r[5] },
-    goal_radius: r[6],
-    initial_velocity: { x: r[7], y: r[8] },
-    damping: r[9], gravity_constant: r[10], dt: r[11], max_steps: r[12],
-  };
+  const arr = pyodide.runPython(`engine.trajectory()`);
+  return arr.map(v => ({ x: v.x, y: v.y }));
 }
