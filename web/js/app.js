@@ -59,17 +59,24 @@ const loadingText = document.getElementById("loading-text");
 
 // ---------- 启动 ----------
 
+let initialized = false;  // init + loadLevel 完成后才允许刷新状态
+
 async function bootstrap() {
   setupLevelSelect();
-  resizeCanvas();
+  resizeCanvas();  // 只调整尺寸，此时 initialized=false，不会触发 refreshState
   window.addEventListener("resize", resizeCanvas);
 
   try {
     loadingText.textContent = "加载 Python 引擎中…";
     await bridge.init();
+    console.log("[init] Pyodide ready");
 
     loadingText.textContent = "加载关卡…";
     await loadLevel(DEFAULT_LEVEL);
+    console.log("[init] Level loaded, status=", bridge.status());
+
+    initialized = true;
+    recomputeScale();
 
     enableControls(true);
     hideLoading();
@@ -81,7 +88,7 @@ async function bootstrap() {
     // 绑定事件
     bindEvents();
   } catch (err) {
-    console.error(err);
+    console.error("[init] FAILED:", err);
     loadingText.textContent = "加载失败：" + err.message;
   }
 }
@@ -126,9 +133,11 @@ function resizeCanvas() {
   app.canvasH = h;
 
   if (app.level) recomputeScale();
-  // 立即重绘（否则 resize 会留残影）
-  refreshState();
-  draw(ctx, app);
+  // 立即重绘（否则 resize 会留残影）—— 但初始化未完成时跳过
+  if (initialized) {
+    refreshState();
+    draw(ctx, app);
+  }
 }
 
 function recomputeScale() {
