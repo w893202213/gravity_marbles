@@ -23,19 +23,21 @@ const GRAVITY_FIELD_MIN_PX = 6;     // 箭头最小像素长度（避免太近�
 // ---------- 主入口 ----------
 
 export function draw(ctx, app) {
-  const { scale, offset, canvasW, canvasH, level, planets, state, trajectory } = app;
+  const { scale, offset, canvasW, canvasH, dpr, level, planets, state, trajectory } = app;
   if (!level) return;
 
-  // ====== 段 1：屏幕像素坐标系 ======
+  // ====== 段 1：CSS 逻辑像素坐标系 ======
+  // setTransform(dpr, 0, 0, dpr, 0, 0) → 1 绘制单位 = 1 CSS 逻辑像素
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, canvasW, canvasH);
   drawBackground(ctx, canvasW, canvasH);
   ctx.restore();
 
   // ====== 段 2：世界坐标系 ======
+  // 1 世界单位 = scale * dpr 物理像素 = scale CSS 逻辑像素
   ctx.save();
-  ctx.setTransform(scale, 0, 0, scale, offset.x, offset.y);
+  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, offset.x * dpr, offset.y * dpr);
 
   drawGravityField(ctx, planets, level, scale);
   drawTrajectory(ctx, trajectory, scale);
@@ -47,13 +49,16 @@ export function draw(ctx, app) {
 
   ctx.restore();
 
-  // ====== 段 3：屏幕像素坐标系 ======
-  // 小球画在屏幕坐标系，保持固定像素大小
+  // ====== 段 3：CSS 逻辑像素坐标系 ======
+  // 小球画在 CSS 像素，和 worldToScreen 一致
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (state) {
     const sx = state.position.x * scale + offset.x;
     const sy = state.position.y * scale + offset.y;
     drawMarble(ctx, sx, sy);
   }
+  ctx.restore();
 }
 
 // ---------- 背景 ----------
