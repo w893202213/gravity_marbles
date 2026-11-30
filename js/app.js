@@ -4,6 +4,7 @@
 import * as bridge from "./pyodide-bridge.js";
 import { draw } from "./render.js";
 import { LEVELS, DEFAULT_LEVEL } from "./levels.js";
+import * as bgm from "./bgm.js";
 
 // ---------- 全局配置 ----------
 
@@ -64,11 +65,28 @@ const btnHelp = document.getElementById("btn-help");
 const btnHelpClose = document.getElementById("btn-help-close");
 const btnHelpStart = document.getElementById("btn-help-start");
 
+const btnBgm = document.getElementById("btn-bgm");
+const bgmOnIcon = document.getElementById("bgm-on");
+const bgmOffIcon = document.getElementById("bgm-off");
+
 let helpShownThisSession = false;
+let bgmAutoEnabled = false;
 
 // ---------- 启动 ----------
 
 let initialized = false;  // init + loadLevel 完成后才允许刷新状态
+
+// 浏览器强制用户交互后才能启动音频上下文 —— 这里监听第一次 click/keydown
+// 静默解锁 BGM（如果用户没手动关掉）
+function unlockBGM() {
+  if (bgmAutoEnabled) return;
+  bgmAutoEnabled = true;
+  bgm.startBGM();
+  updateBGMButton();
+  window.removeEventListener("click", unlockBGM);
+  window.removeEventListener("keydown", unlockBGM);
+  canvas.removeEventListener("mousedown", unlockBGM);
+}
 
 async function bootstrap() {
   setupLevelSelect();
@@ -96,6 +114,11 @@ async function bootstrap() {
 
     // 绑定事件
     bindEvents();
+
+    // 监听首次用户交互解锁 BGM（必须有 click/keydown 后 AudioContext 才能 start）
+    window.addEventListener("click", unlockBGM, { once: true });
+    window.addEventListener("keydown", unlockBGM, { once: true });
+    canvas.addEventListener("mousedown", unlockBGM, { once: true });
 
     // 首次自动弹出玩法说明
     showHelp();
@@ -236,6 +259,9 @@ function hideHelp() {
 // ---------- 事件 ----------
 
 function bindEvents() {
+  // BGM 按钮
+  btnBgm.addEventListener("click", toggleBGM);
+
   // 帮助弹窗
   btnHelp.addEventListener("click", showHelp);
   btnHelpClose.addEventListener("click", hideHelp);
@@ -437,6 +463,22 @@ function loop() {
     showBannerForStatus(status);
     updateControlsState();
     statusText.textContent = "结束";
+
+    // 通关自动进下一关（0.8 秒后切换，让玩家看到胜利横幅）
+    if (status === "win") {
+      const idx = LEVELS.findIndex(l => l.id === levelSelect.value);
+      if (idx >= 0 && idx < LEVELS.length - 1) {
+        setTimeout(async () => {
+          const next = LEVELS[idx + 1].id;
+          levelSelect.value = next;
+          hideBanner();
+          statusText.textContent = "切换到 " + LEVELS[idx + 1].label + "…";
+          await loadLevel(next);
+          draw(ctx, app);
+          statusText.textContent = "已切换到 " + LEVELS[idx + 1].label;
+        }, 800);
+      }
+    }
     return;
   }
 
@@ -485,6 +527,31 @@ function hideBanner() {
 function hideLoading() {
   loading.classList.add("hidden");
   setTimeout(() => loading.remove(), 400);
+}
+
+// ---------- BGM 控制 ----------
+
+function toggleBGM() {
+  // 还没开始过 → 直接 start
+  if (!bgmAutoEnabled) {
+    bgmAutoEnabled = true;
+    bgm.startBGM();
+    updateBGMButton();
+    return;
+  }
+  if (bgm.isBGMPaused()) {
+    bgm.resumeBGM();
+  } else {
+    bgm.pauseBGM();
+  }
+  updateBGMButton();
+}
+
+function updateBGMButton() {
+  const paused = bgm.isBGMPaused();
+  bgmOnIcon.style.display = paused ? "none" : "";
+  bgmOffIcon.style.display = paused ? "" : "none";
+  btnBgm.classList.toggle("btn-primary", !paused);
 }
 
 // ---------- 启动 ----------
