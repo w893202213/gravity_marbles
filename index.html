@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="favicon.png">
   <title>引力弹珠 · Gravity Marbles</title>
   <link rel="stylesheet" href="css/main.css">
 </head>
@@ -41,6 +42,10 @@
       </button>
     </div>
     <div class="toolbar-right">
+      <button id="btn-help" class="btn btn-ghost" title="玩法说明 (?)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        玩法
+      </button>
       <span id="status-text" class="status-text">就绪</span>
     </div>
   </header>
@@ -54,6 +59,80 @@
       <span id="status-banner-text"></span>
     </div>
   </main>
+
+  <!-- 帮助弹窗 -->
+  <div id="help-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <img src="favicon.png" alt="" class="modal-icon">
+          <div>
+            <h2>引力弹珠 · 玩法说明</h2>
+            <p class="modal-sub">Gravity Marbles — 用引力改变轨迹</p>
+          </div>
+        </div>
+        <button id="btn-help-close" class="modal-close" aria-label="关闭">×</button>
+      </div>
+
+      <div class="modal-body">
+        <section class="help-section">
+          <h3>🎯 游戏目标</h3>
+          <p>
+            小球在场上自己运动（有初始速度），你<strong>不能直接触碰</strong>它。
+            你唯一能做的，是在场上放置或拖拽「<strong>行星</strong>」，用它们的
+            <strong>引力叠加</strong>把小球牵引到绿色终点圆内。
+          </p>
+          <p class="tip">⚠️ 引力是叠加的：多颗行星同时拉小球，力的方向和强度由它们共同决定。放错位置，小球会被甩飞！</p>
+        </section>
+
+        <section class="help-section">
+          <h3>🖱️ 怎么操作</h3>
+          <table class="help-table">
+            <tr><th>操作</th><th>说明</th></tr>
+            <tr><td>点击空白处</td><td>放置一颗新行星（仅在<strong>暂停</strong>时可用）</td></tr>
+            <tr><td>拖拽行星</td><td>按住并拖动可移动行星位置</td></tr>
+            <tr><td>选中 + Delete</td><td>选中行星后按键盘 <kbd>Delete</kbd> 或点「删除」按钮</td></tr>
+            <tr><td>运行 / 暂停</td><td>开始或暂停物理仿真</td></tr>
+            <tr><td>重置</td><td>清空行星、小球回到起点</td></tr>
+          </table>
+        </section>
+
+        <section class="help-section">
+          <h3>✅ 胜利条件</h3>
+          <p>小球的中心点进入<strong>绿色终点圆</strong>（半径由关卡决定）。</p>
+
+          <h3>❌ 失败条件</h3>
+          <ul class="fail-list">
+            <li><strong>撞行星</strong>：小球碰到任意行星表面</li>
+            <li><strong>出界</strong>：小球飞出游戏场边界</li>
+            <li><strong>超时</strong>：超过最大步数仍未分胜负</li>
+          </ul>
+        </section>
+
+        <section class="help-section">
+          <h3>💡 三档难度</h3>
+          <div class="diff-grid">
+            <div class="diff-card">
+              <div class="diff-tag diff-easy">简单</div>
+              <p>小球朝 goal 方向但偏一点，放 1 颗行星就能拉正。大目标、弱引力。</p>
+            </div>
+            <div class="diff-card">
+              <div class="diff-tag diff-medium">中等</div>
+              <p>路径中央有障碍行星挡路，放 2 颗行星从侧面绕过。</p>
+            </div>
+            <div class="diff-card">
+              <div class="diff-tag diff-hard">困难</div>
+              <p>3 颗初始行星 + 强引力 + 极小 goal。小球擦边而过，放 1 颗行星精准微调！</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-help-start" class="btn btn-primary btn-lg">开始游戏</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Pyodide CDN（放在 body 末尾避免阻塞） -->
   <script src="pyodide/pyodide.js"></script>
