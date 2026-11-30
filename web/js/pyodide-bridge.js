@@ -1,15 +1,17 @@
 /**
- * Pyodide 桥接：启动 Pyodide，把本地 gravity_marbles 包源码写到 Pyodide FS，
- * 然后通过 pyodide.runPython 调用 Python Engine。
+ * Pyodide 桥接：启动 Pyodide，把 Python 引擎源码（内联在 _inline-data.js）
+ * 写到 Pyodide FS，然后通过 pyodide.runPython 调用 Python Engine。
+ *
+ * 关卡数据也内联在 _inline-data.js，不需要 fetch 任何文件，
+ * 因此 file:// 协议（双击 index.html）和 http:// 协议都能正常工作。
  *
  * 关卡自适应：loadLevel/reloadLevel 接受 canvasW/canvasH，把关卡内所有
  * 坐标按比例缩放到画布尺寸。这样物理边界（出界判定）和渲染边界完全重合，
  * scale ≈ 1，offset ≈ 0，游戏场铺满整个 canvas。
- *
- * Python 基本类型（int/float/str/bool/None）和 list/dict/tuple 被 Pyodide 自动
- * 转换成 JS 对应值；只有自定义类实例（Vec2/Planet）返回 PyProxy，访问属性时
- * PyProxy 自动解包标量属性值。
  */
+
+import { PY_MODULE_CONTENTS } from "./_inline-data.js";
+import { LEVELS } from "./_inline-data.js";
 
 let pyodide = null;
 let readyPromise = null;
@@ -73,11 +75,10 @@ sys.path.insert(0, "/home/pyodide")
 `);
     pyodide.FS.mkdir("/home/pyodide/gravity_marbles");
 
-    // 逐个 fetch 并写文件
+    // 逐个写入（Python 源码内联在 PY_MODULE_CONTENTS，不需要 fetch）
     for (const fname of PY_MODULE_FILES) {
-      const resp = await fetch(`/gravity_marbles/${fname}`);
-      if (!resp.ok) throw new Error(`无法获取 gravity_marbles/${fname}: ${resp.status}`);
-      const text = await resp.text();
+      const text = PY_MODULE_CONTENTS[fname];
+      if (!text) throw new Error(`内联数据缺少 ${fname}`);
       pyodide.FS.writeFile(`/home/pyodide/gravity_marbles/${fname}`, text);
     }
     console.log("[bridge] 6 个 Python 文件写入 FS");
@@ -115,10 +116,12 @@ export async function loadLevel(levelName, canvasW, canvasH) {
   _levelName = levelName;
   _playerPlanets = [];  // 切换关卡时清空玩家行星
 
-  const resp = await fetch(`/web/levels/${levelName}.json`);
-  if (!resp.ok) throw new Error(`无法获取关卡 levels/${levelName}.json: ${resp.status}`);
-  const data = await resp.json();
-  _originalLevelData = JSON.parse(JSON.stringify(data));
+  // 从内联关卡数据查（完全不需要 fetch）
+  const entry = LEVELS.find(l => l.id === levelName);
+  if (!entry) throw new Error(`未知关卡: ${levelName}`);
+  const data = JSON.parse(JSON.stringify(entry.data));  // 深拷贝
+
+  _originalLevelData = data;
 
   await _applyLevelData(data, canvasW, canvasH);
   console.log("[bridge] loadLevel OK:", levelName, "canvas=", canvasW, "x", canvasH);
