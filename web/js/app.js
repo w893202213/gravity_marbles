@@ -517,8 +517,10 @@ function onClickReset() {
     app.ghost = null;
     app.draggedPlanetId = null;
 
-    // 重置也清除推荐提示
-    if (hintActive) hideHint();
+    // Reset = 强制回到最干净状态：无条件清空推荐提示
+    app.hints = null;
+    hintActive = false;
+    btnHint.classList.remove("btn-primary");
 
     updateDeleteBtn();
     draw(ctx, app);
