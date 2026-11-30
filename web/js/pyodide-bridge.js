@@ -22,22 +22,61 @@ export async function init() {
     if (typeof loadPyodide === "undefined") {
       throw new Error("Pyodide CDN 尚未加载 —— 检查 index.html 的 <script src>");
     }
+    console.log("[bridge] 开始加载 Pyodide ...");
     pyodide = await loadPyodide({
       indexURL: "pyodide/",
     });
-    pyodide.FS.mkdir("/home/pyodide/gravity_marbles");
+    console.log("[bridge] Pyodide loaded, version =", pyodide.runPython("import sys; sys.version").toJs());
 
+    // 1. 准备 sys.path 和 FS
+    pyodide.runPython(`
+import sys
+sys.path.insert(0, "/home/pyodide")
+print("[py] sys.path =", sys.path)
+`);
+    pyodide.FS.mkdir("/home/pyodide/gravity_marbles");
+    console.log("[bridge] FS dir created");
+
+    // 2. 逐个 fetch 并写文件 + 校验写入内容长度
     for (const fname of PY_MODULE_FILES) {
       const resp = await fetch(`/gravity_marbles/${fname}`);
       if (!resp.ok) {
         throw new Error(`无法获取 gravity_marbles/${fname}: ${resp.status}`);
       }
+      const text = await resp.text();
       pyodide.FS.writeFile(
         `/home/pyodide/gravity_marbles/${fname}`,
-        await resp.text(),
+        text,
       );
+      const pyLen = pyodide.runPython(
+        `len(open("/home/pyodide/gravity_marbles/${fname}").read())`
+      ).toJs();
+      console.log(`[bridge] wrote ${fname}: fetch=${text.length}B, fs=${pyLen}B`);
     }
-    pyodide.runPython("import gravity_marbles; from gravity_marbles.vec2 import Vec2; from gravity_marbles.model import Planet; from gravity_marbles.level import level_from_dict; from gravity_marbles.engine import Engine");
+
+    // 3. 逐步 import，每步都 catch traceback
+    const STEPS = [
+      ["__init__", "import gravity_marbles"],
+      ["Vec2", "from gravity_marbles.vec2 import Vec2"],
+      ["model", "from gravity_marbles.model import Planet, SimStatus"],
+      ["level", "from gravity_marbles.level import level_from_dict"],
+      ["engine", "from gravity_marbles.engine import Engine"],
+    ];
+    for (const [name, code] of STEPS) {
+      try {
+        pyodide.runPython(code);
+        console.log(`[bridge] import OK: ${name}`);
+      } catch (e) {
+        const tb = pyodide.runPython(`
+import traceback
+traceback.format_exc()
+`).toJs();
+        console.error(`[bridge] import FAIL: ${name}`);
+        console.error("  Python traceback:", tb);
+        throw new Error(`导入 ${name} 失败: ${tb.split('\n').slice(-3).join('\n')}`);
+      }
+    }
+    console.log("[bridge] 所有模块导入成功");
   })();
 
   return readyPromise;
