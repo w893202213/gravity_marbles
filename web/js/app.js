@@ -516,6 +516,10 @@ function onClickReset() {
     app.isDragging = false;
     app.ghost = null;
     app.draggedPlanetId = null;
+
+    // 重置也清除推荐提示
+    if (hintActive) hideHint();
+
     updateDeleteBtn();
     draw(ctx, app);
   });

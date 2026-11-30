@@ -53,6 +53,16 @@ body {
   letter-spacing: 0.05em;
   margin: 0;
 }
+.loading-hint {
+  color: #6b7890 !important;
+  font-size: 12px !important;
+  margin-top: 8px !important;
+  animation: hint-pulse 2s ease-in-out infinite;
+}
+@keyframes hint-pulse {
+  0%, 100% { opacity: 0.5; }
+  50%      { opacity: 0.9; }
+}
 
 /* ---------- 控制条 ---------- */
 .toolbar {
