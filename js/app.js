@@ -28,6 +28,7 @@ const app = {
   offset: { x: 0, y: 0 },
   canvasW: 0,
   canvasH: 0,
+  dpr: 1,
   massMax: 1,
 
   // 行星与状态（从 bridge 拉取缓存）
@@ -127,10 +128,10 @@ function resizeCanvas() {
   canvas.height = Math.floor(h * dpr);
   canvas.style.width = w + "px";
   canvas.style.height = h + "px";
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  app.canvasW = w;  // 逻辑像素
+  app.canvasW = w;   // CSS 逻辑像素
   app.canvasH = h;
+  app.dpr = dpr;
 
   if (app.level) recomputeScale();
   // 立即重绘（否则 resize 会留残影）—— 但初始化未完成时跳过
@@ -141,14 +142,13 @@ function resizeCanvas() {
 }
 
 function recomputeScale() {
-  const padding = 24;
-  const availW = app.canvasW - padding * 2;
-  const availH = app.canvasH - padding * 2;
-  const sW = availW / app.level.width;
-  const sH = availH / app.level.height;
-  app.scale = Math.min(sW, sH);
+  // 直接让 level 铺满 canvas，不做居中留白
+  const sW = app.canvasW / app.level.width;
+  const sH = app.canvasH / app.level.height;
+  app.scale = Math.min(sW, sH);  // 保持 level 宽高比
   const drawW = app.level.width * app.scale;
   const drawH = app.level.height * app.scale;
+  // 居中平移（如果宽高比不完全匹配，会在长轴留黑边）
   app.offset = {
     x: (app.canvasW - drawW) / 2,
     y: (app.canvasH - drawH) / 2,
@@ -175,6 +175,17 @@ function refreshState() {
   app.state = bridge.state();
   app.planets = bridge.planets();
   app.trajectory = bridge.trajectory();
+  // 验证轨迹最后一个点 == 当前 state.position（同一时刻拉取，应该一致）
+  if (app.trajectory.length > 0) {
+    const last = app.trajectory[app.trajectory.length - 1];
+    const dx = last.x - app.state.position.x;
+    const dy = last.y - app.state.position.y;
+    if (Math.abs(dx) + Math.abs(dy) > 1e-6) {
+      console.warn("[state] trajectory last != state.position",
+        "traj=(" + last.x.toFixed(3) + "," + last.y.toFixed(3) + ")",
+        "state=(" + app.state.position.x.toFixed(3) + "," + app.state.position.y.toFixed(3) + ")");
+    }
+  }
   // massMax 取所有行星 + 默认 mass 里的最大值（避免空数组时为 0）
   let mMax = PLANET_DEFAULTS.mass;
   for (const p of app.planets) if (p.mass > mMax) mMax = p.mass;
