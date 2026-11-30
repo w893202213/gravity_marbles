@@ -219,13 +219,12 @@ function refreshLevelSelectState() {
 
 async function loadLevel(name) {
   if (!isLevelUnlocked(name)) {
-    // 理论上 disabled 的 option 点不到，这里是双重保险
     console.warn("[loadLevel] 关卡未解锁:", name);
     return;
   }
-  await bridge.loadLevel(name, app.canvasW, app.canvasH);
+  await bridge.loadLevel(name);
   app.level = bridge.level();
-  app.hints = null;     // 切关清空推荐提示
+  app.hints = null;
   recomputeScale();
   refreshState();
   app.mode = "paused";
@@ -251,10 +250,8 @@ async function resizeCanvas() {
   app.dpr = dpr;
 
   if (initialized) {
-    // 关卡物理尺寸 = canvas 尺寸：resize 时需要重建 engine，
-    // 保留玩家行星相对位置
+    // 关卡物理世界永远不变，resize 只需要重新算 scale/offset
     try {
-      await bridge.reloadLevel(w, h);
       app.level = bridge.level();
       recomputeScale();
       refreshState();
@@ -266,10 +263,17 @@ async function resizeCanvas() {
 }
 
 function recomputeScale() {
-  // level.width == canvasW, level.height == canvasH（由 bridge.reloadLevel 保证）
-  // 所以 scale 恒为 1，offset 为 0
-  app.scale = 1;
-  app.offset = { x: 0, y: 0 };
+  // 关卡物理世界永远是原始尺寸（默认 800×600）
+  // 在 canvas 里做等比缩放，保持原始宽高比，居中显示
+  const lw = app.level.width || 800;
+  const lh = app.level.height || 600;
+  const sx = app.canvasW / lw;
+  const sy = app.canvasH / lh;
+  app.scale = Math.min(sx, sy);
+  app.offset = {
+    x: (app.canvasW - lw * app.scale) / 2,
+    y: (app.canvasH - lh * app.scale) / 2,
+  };
 }
 
 function worldToScreen(wx, wy) {
@@ -702,26 +706,19 @@ function showHint() {
   const sol = entry.solution;
   if (!sol) return;
 
-  // 把 solution 里的原始关卡坐标缩放到当前 canvas 物理尺寸
-  // bridge.js loadLevel 已把关卡缩到 canvas 尺寸，Python Engine 里所有值都是 canvas 像素
-  // solution 里的坐标 x,y 是原始 800×600 → 要乘 sx/sy
-  // 但 radius 要和玩家实际放行星时一致（PLANET_DEFAULTS.radius），不能再缩
-  const origW = entry.data.width || 800;
-  const origH = entry.data.height || 600;
-  const sx = app.canvasW / origW;
-  const sy = app.canvasH / origH;
-
+  // 关卡物理世界永远是原始尺寸（默认 800×600）
+  // solution 里的坐标 x,y 就是物理世界坐标 → 直接用！
+  // radius 用 PLANET_DEFAULTS.radius = 10，也是物理世界单位，和玩家行星一致
   const hints = sol.planets.map(p => ({
-    position: { x: p.x * sx, y: p.y * sy },
-    radius: PLANET_DEFAULTS.radius,  // 和玩家点击放行星时的圈大小完全一致
-    mass: PLANET_DEFAULTS.mass,      // 也统一用默认质量
+    position: { x: p.x, y: p.y },
+    radius: PLANET_DEFAULTS.radius,
+    mass: PLANET_DEFAULTS.mass,
     label: p.label,
   }));
 
   app.hints = hints;
   hintActive = true;
   btnHint.classList.add("btn-primary");
-  // 状态栏显示提示文字
   statusText.textContent = `💡 ${sol.hint}`;
   draw(ctx, app);
 }
