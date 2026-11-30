@@ -446,18 +446,45 @@ function onCanvasMouseMove(e) {
     const cx = Math.max(0, Math.min(app.level.width, wx));
     const cy = Math.max(0, Math.min(app.level.height, wy));
     app.ghost.position = { x: cx, y: cy };
+    // 实时标记是否重叠（用于 render 时变红）
+    const excludeId = app.ghost.isNew ? null : app.draggedPlanetId;
+    app.ghost.overlapping = isPlanetOverlapping(cx, cy, app.ghost.radius, excludeId);
     draw(ctx, app);
   }
+}
+
+// 行星重叠检测：两行星圆心距 < r1 + r2（严格小于，擦边也不行）
+// excludeId 用于拖拽时排除自己
+function isPlanetOverlapping(x, y, radius, excludeId = null) {
+  const planets = app.planets;
+  for (const p of planets) {
+    if (excludeId !== null && p.id === excludeId) continue;
+    const dx = x - p.position.x;
+    const dy = y - p.position.y;
+    const minDist = radius + p.radius;
+    if (dx * dx + dy * dy < minDist * minDist) return true;
+  }
+  return false;
 }
 
 function onCanvasMouseUp() {
   if (!app.isDragging) return;
 
   if (app.ghost.isNew) {
-    // 放置新行星
+    // 放置新行星 — 先检查重叠
+    const g = app.ghost;
+    if (isPlanetOverlapping(g.position.x, g.position.y, g.radius)) {
+      // 重叠 → 取消放置，给个视觉反馈
+      statusText.textContent = "⚠️ 行星重叠，请换个位置";
+      draw(ctx, app);
+      app.isDragging = false;
+      app.ghost = null;
+      return;
+    }
+
     bridge.placePlanet(
-      app.ghost.position.x,
-      app.ghost.position.y,
+      g.position.x,
+      g.position.y,
       PLANET_DEFAULTS.mass,
       PLANET_DEFAULTS.radius,
     ).then((newId) => {
@@ -467,10 +494,22 @@ function onCanvasMouseUp() {
       draw(ctx, app);
     });
   } else if (app.draggedPlanetId !== null) {
+    // 拖拽已有行星 — 检查重叠
+    const g = app.ghost;
+    const dragId = app.draggedPlanetId;
+    if (isPlanetOverlapping(g.position.x, g.position.y, g.radius, dragId)) {
+      // 重叠 → 取消拖拽，恢复原位
+      statusText.textContent = "⚠️ 行星重叠，已恢复原位";
+      draw(ctx, app);
+      app.isDragging = false;
+      app.draggedPlanetId = null;
+      app.ghost = null;
+      return;
+    }
     bridge.movePlanet(
-      app.draggedPlanetId,
-      app.ghost.position.x,
-      app.ghost.position.y,
+      dragId,
+      g.position.x,
+      g.position.y,
     ).then(() => {
       refreshState();
       draw(ctx, app);
@@ -664,17 +703,18 @@ function showHint() {
   if (!sol) return;
 
   // 把 solution 里的原始关卡坐标缩放到当前 canvas 物理尺寸
-  // bridge.js 让关卡物理尺寸 = canvas 尺寸
+  // bridge.js loadLevel 已把关卡缩到 canvas 尺寸，Python Engine 里所有值都是 canvas 像素
+  // solution 里的坐标 x,y 是原始 800×600 → 要乘 sx/sy
+  // 但 radius 要和玩家实际放行星时一致（PLANET_DEFAULTS.radius），不能再缩
   const origW = entry.data.width || 800;
   const origH = entry.data.height || 600;
   const sx = app.canvasW / origW;
   const sy = app.canvasH / origH;
-  const sMin = Math.min(sx, sy);
 
   const hints = sol.planets.map(p => ({
     position: { x: p.x * sx, y: p.y * sy },
-    radius: p.radius * sMin,
-    mass: p.mass,
+    radius: PLANET_DEFAULTS.radius,  // 和玩家点击放行星时的圈大小完全一致
+    mass: PLANET_DEFAULTS.mass,      // 也统一用默认质量
     label: p.label,
   }));
 
