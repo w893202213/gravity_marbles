@@ -107,7 +107,7 @@ function setupLevelSelect() {
 }
 
 async function loadLevel(name) {
-  await bridge.loadLevel(name);
+  await bridge.loadLevel(name, app.canvasW, app.canvasH);
   app.level = bridge.level();
   recomputeScale();
   refreshState();
@@ -117,42 +117,41 @@ async function loadLevel(name) {
 
 // ---------- 画布 / 坐标 ----------
 
-function resizeCanvas() {
+async function resizeCanvas() {
   const wrap = canvas.parentElement;
   const w = wrap.clientWidth;
   const h = wrap.clientHeight;
 
-  // 根据 devicePixelRatio 放高清
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.floor(w * dpr);
   canvas.height = Math.floor(h * dpr);
   canvas.style.width = w + "px";
   canvas.style.height = h + "px";
 
-  app.canvasW = w;   // CSS 逻辑像素
+  app.canvasW = w;
   app.canvasH = h;
   app.dpr = dpr;
 
-  if (app.level) recomputeScale();
-  // 立即重绘（否则 resize 会留残影）—— 但初始化未完成时跳过
   if (initialized) {
-    refreshState();
+    // 关卡物理尺寸 = canvas 尺寸：resize 时需要重建 engine，
+    // 保留玩家行星相对位置
+    try {
+      await bridge.reloadLevel(w, h);
+      app.level = bridge.level();
+      recomputeScale();
+      refreshState();
+    } catch (err) {
+      console.error("[resize] reload failed:", err);
+    }
     draw(ctx, app);
   }
 }
 
 function recomputeScale() {
-  // 直接让 level 铺满 canvas，不做居中留白
-  const sW = app.canvasW / app.level.width;
-  const sH = app.canvasH / app.level.height;
-  app.scale = Math.min(sW, sH);  // 保持 level 宽高比
-  const drawW = app.level.width * app.scale;
-  const drawH = app.level.height * app.scale;
-  // 居中平移（如果宽高比不完全匹配，会在长轴留黑边）
-  app.offset = {
-    x: (app.canvasW - drawW) / 2,
-    y: (app.canvasH - drawH) / 2,
-  };
+  // level.width == canvasW, level.height == canvasH（由 bridge.reloadLevel 保证）
+  // 所以 scale 恒为 1，offset 为 0
+  app.scale = 1;
+  app.offset = { x: 0, y: 0 };
 }
 
 function worldToScreen(wx, wy) {
