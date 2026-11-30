@@ -154,7 +154,7 @@ async function bootstrap() {
     hideLoading();
 
     // 初始渲染一帧
-    refreshState();
+    await refreshState();
     draw(ctx, app);
 
     // 绑定事件
@@ -226,7 +226,7 @@ async function loadLevel(name) {
   app.level = bridge.level();
   app.hints = null;
   recomputeScale();
-  refreshState();
+    await refreshState();
   app.mode = "paused";
   hideBanner();
   draw(ctx, app);
@@ -254,7 +254,7 @@ async function resizeCanvas() {
     try {
       app.level = bridge.level();
       recomputeScale();
-      refreshState();
+    await refreshState();
     } catch (err) {
       console.error("[resize] reload failed:", err);
     }
@@ -292,10 +292,11 @@ function screenToWorld(sx, sy) {
 
 // ---------- 状态刷新 ----------
 
-function refreshState() {
-  app.state = bridge.state();
-  app.planets = bridge.planets();
-  app.trajectory = bridge.trajectory();
+async function refreshState() {
+  app.state = await bridge.state();
+  app.planets = await bridge.planets();
+  app.trajectory = await bridge.trajectory();
+  app.massMax = Math.max(1, ...app.planets.map(p => p.mass));
   // 验证轨迹最后一个点 == 当前 state.position（同一时刻拉取，应该一致）
   if (app.trajectory.length > 0) {
     const last = app.trajectory[app.trajectory.length - 1];
@@ -394,7 +395,7 @@ function onKeyDown(e) {
   if (e.key === "Delete" || e.key === "Backspace") {
     if (app.selectedPlanetId !== null && app.mode === "paused") {
       bridge.removePlanet(app.selectedPlanetId).then(() => {
-        refreshState();
+    await refreshState();
         app.selectedPlanetId = null;
         updateDeleteBtn();
         draw(ctx, app);
@@ -492,7 +493,7 @@ function onCanvasMouseUp() {
       PLANET_DEFAULTS.mass,
       PLANET_DEFAULTS.radius,
     ).then((newId) => {
-      refreshState();
+    await refreshState();
       app.selectedPlanetId = newId;
       updateDeleteBtn();
       draw(ctx, app);
@@ -515,7 +516,7 @@ function onCanvasMouseUp() {
       g.position.x,
       g.position.y,
     ).then(() => {
-      refreshState();
+    await refreshState();
       draw(ctx, app);
     });
   }
@@ -550,7 +551,7 @@ function onClickPause() {
 
 function onClickReset() {
   bridge.reset().then(() => {
-    refreshState();
+    await refreshState();
     app.mode = "paused";
     hideBanner();
     updateControlsState();
@@ -573,7 +574,7 @@ function onClickReset() {
 function onClickDelete() {
   if (app.selectedPlanetId !== null && app.mode === "paused") {
     bridge.removePlanet(app.selectedPlanetId).then(() => {
-      refreshState();
+    await refreshState();
       app.selectedPlanetId = null;
       updateDeleteBtn();
       draw(ctx, app);
@@ -588,7 +589,7 @@ function loop() {
 
   // 推进 1 步
   bridge.step();
-  refreshState();
+    await refreshState();
   draw(ctx, app);
 
   const status = bridge.status();
