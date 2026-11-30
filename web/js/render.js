@@ -45,6 +45,7 @@ export function draw(ctx, app) {
   drawGoal(ctx, level.goal, level.goal_radius, scale);
   drawPlanets(ctx, planets, app.massMax, scale);
   drawGhost(ctx, app.ghost, scale);
+  drawHints(ctx, app.hints, scale);   // 推荐方案提示（半透明虚线行星）
   drawBoundary(ctx, level, scale);
 
   ctx.restore();
@@ -329,6 +330,41 @@ function drawGhost(ctx, ghost, scale) {
   ctx.stroke();
   ctx.fill();
   ctx.restore();
+}
+
+// 推荐方案提示行星（半透明虚线圆，带数字标记）
+function drawHints(ctx, hints, scale) {
+  if (!hints || hints.length === 0) return;
+  const RING_COLOR = "rgba(0, 255, 170, 0.85)";     // 青绿色 ring（和行星的蓝黄区分）
+  const FILL_COLOR = "rgba(0, 255, 170, 0.18)";
+  const LABEL_COLOR = "rgba(0, 255, 170, 0.95)";
+
+  for (let i = 0; i < hints.length; i++) {
+    const h = hints[i];
+    ctx.save();
+
+    // 1. 行星虚线圆
+    ctx.setLineDash([10 / scale, 5 / scale]);
+    ctx.lineDashOffset = 0;
+    ctx.strokeStyle = RING_COLOR;
+    ctx.fillStyle = FILL_COLOR;
+    ctx.lineWidth = 2 / scale;
+    ctx.beginPath();
+    ctx.arc(h.position.x, h.position.y, h.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fill();
+
+    // 2. 编号标记（数字圆圈，醒目）
+    ctx.setLineDash([]);
+    const fontPx = Math.max(11, Math.min(16, h.radius * scale * 0.7));
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.font = `${fontPx}px -apple-system, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(i + 1), h.position.x, h.position.y);
+
+    ctx.restore();
+  }
 }
 
 // ---------- 小球（屏幕像素坐标系） ----------
