@@ -189,13 +189,8 @@ export async function step() {
 export async function reset() {
   _checkReady();
   pyodide.runPython("engine.reset()");
-  // reset 会把 engine 里的行星恢复为关卡自带的，玩家行星丢失
-  // 所以需要重新 place 回玩家行星
-  for (const p of _playerPlanets) {
-    pyodide.runPython(`
-engine.place_planet(Vec2(${p.position.x}, ${p.position.y}), ${p.mass}, ${p.radius})
-`);
-  }
+  // 重置 = 清空玩家行星，恢复关卡初始状态
+  _playerPlanets = [];
 }
 
 // ---------- 行星管理 ----------

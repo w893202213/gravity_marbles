@@ -147,13 +147,18 @@ def build_alpha(img: Image.Image, bg: tuple[int, int, int]) -> Image.Image:
     return ImageChops.multiply(alpha, support)
 
 
-def convert(src: Path, dst: Path, keyed: bool) -> tuple[float, tuple[int, int, int, int]]:
+def convert(
+    src: Path,
+    dst: Path,
+    keyed: bool,
+    bg_override: tuple[int, int, int] | None = None,
+) -> tuple[float, tuple[int, int, int, int]]:
     img = Image.open(src).convert("RGB")
     box = watermark_box(*img.size)
     img = erase_watermark(img, box)
 
     if keyed:
-        bg = estimate_background(img)
+        bg = bg_override or estimate_background(img)
         alpha = build_alpha(img, bg)
         out = unpremultiply(img, bg, alpha).convert("RGBA")
         out.putalpha(alpha)
@@ -173,19 +178,23 @@ def main() -> None:
     parser.add_argument("--out-dir", default="images", help="输出 PNG 目录")
     parser.add_argument("--files", nargs="*", help="只处理指定文件名，默认处理目录下全部 JPG")
     parser.add_argument("--opaque", nargs="*", default=sorted(OPAQUE_FILES), help="保持不透明的文件名")
+    parser.add_argument("--bg", help="覆盖背景色估计，格式 R,G,B（背景明显偏白等场景使用）")
     args = parser.parse_args()
 
     src_dir = Path(args.src_dir)
     out_dir = Path(args.out_dir)
     targets = args.files or sorted(p.name for p in src_dir.glob("*.jpg"))
     opaque = set(args.opaque)
+    bg_override = tuple(int(v) for v in args.bg.split(",")) if args.bg else None
 
     for name in targets:
         src = src_dir / name
         if not src.exists():
             print(f"跳过（不存在）：{src}")
             continue
-        coverage, box = convert(src, out_dir / f"{src.stem}.png", keyed=name not in opaque)
+        coverage, box = convert(
+            src, out_dir / f"{src.stem}.png", keyed=name not in opaque, bg_override=bg_override
+        )
         mode = "不透明" if name in opaque else "透明"
         print(f"{name} -> {src.stem}.png [{mode}] 水印框={box} 有效像素={coverage:.1%}")
 
