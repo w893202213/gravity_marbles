@@ -1,6 +1,6 @@
 /**
- * 内联数据：Python 引擎源码 + 关卡 JSON
- * 由手工维护，修改源码或关卡后直接改本文件
+ * 内联数据：Python 引擎源码 + 关卡 JSON（含 solution 推荐通关方案）
+ * 手工维护，修改后直接改本文件
  */
 
 export const PY_MODULE_CONTENTS = {
@@ -377,9 +377,9 @@ class Engine:
 };
 
 export const LEVELS = [
-  { id: "easy", label: "简单", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 300}, "goal": {"x": 500, "y": 300}, "goal_radius": 50, "initial_velocity": {"x": 7, "y": -1.2}, "damping": 0.02, "gravity_constant": 40, "dt": 1.0, "max_steps": 2500, "planets": []} },
-  { id: "medium", label: "中等", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 150}, "goal": {"x": 650, "y": 450}, "goal_radius": 38, "initial_velocity": {"x": 5.2, "y": 2.5}, "damping": 0.012, "gravity_constant": 80, "dt": 1.0, "max_steps": 3000, "planets": [{"id": 1, "position": {"x": 380, "y": 300}, "mass": 120, "radius": 16}]} },
-  { id: "hard", label: "困难", data: {"width": 800, "height": 600, "start": {"x": 80, "y": 80}, "goal": {"x": 720, "y": 520}, "goal_radius": 22, "initial_velocity": {"x": 6.5, "y": 3.8}, "damping": 0.005, "gravity_constant": 130, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 280, "y": 420}, "mass": 140, "radius": 14}, {"id": 2, "position": {"x": 550, "y": 200}, "mass": 140, "radius": 14}, {"id": 3, "position": {"x": 640, "y": 380}, "mass": 120, "radius": 12}]} }
+  { id: "easy", label: "简单", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 300}, "goal": {"x": 500, "y": 300}, "goal_radius": 50, "initial_velocity": {"x": 7, "y": -1.2}, "damping": 0.02, "gravity_constant": 40, "dt": 1.0, "max_steps": 2500, "planets": []}, solution: {"hint": "小球自然轨迹偏上，在下方 300 附近放一颗小行星把轨迹拉回 goal", "planets": [{"x": 300, "y": 340, "mass": 60, "radius": 10, "label": "行星"}]} },
+  { id: "medium", label: "中等", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 150}, "goal": {"x": 650, "y": 450}, "goal_radius": 38, "initial_velocity": {"x": 5.2, "y": 2.5}, "damping": 0.012, "gravity_constant": 80, "dt": 1.0, "max_steps": 3000, "planets": [{"id": 1, "position": {"x": 380, "y": 300}, "mass": 120, "radius": 16}]}, solution: {"hint": "中央障碍会直接挡下小球，上方放一颗吸引小球绕过去，下方再放一颗拉回 goal", "planets": [{"x": 250, "y": 100, "mass": 100, "radius": 16, "label": "绕上"}, {"x": 550, "y": 500, "mass": 100, "radius": 16, "label": "拉下"}]} },
+  { id: "hard", label: "困难", data: {"width": 800, "height": 600, "start": {"x": 80, "y": 80}, "goal": {"x": 720, "y": 520}, "goal_radius": 22, "initial_velocity": {"x": 6.5, "y": 3.8}, "damping": 0.005, "gravity_constant": 130, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 280, "y": 420}, "mass": 140, "radius": 14}, {"id": 2, "position": {"x": 550, "y": 200}, "mass": 140, "radius": 14}, {"id": 3, "position": {"x": 640, "y": 380}, "mass": 120, "radius": 12}]}, solution: {"hint": "小球擦着 goal 边沿飞走，在 goal 左边紧挨着放一颗小行星，把小球再往里拉一点", "planets": [{"x": 710, "y": 510, "mass": 50, "radius": 10, "label": "微调"}]} }
 ];
 
 export const DEFAULT_LEVEL = "easy";

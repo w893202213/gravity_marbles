@@ -22,6 +22,7 @@ const STATUS_TO_BANNER = {
 
 // ---------- 应用状态 ----------
 
+const STORAGE_KEY_PASSED = "gm_passed_levels";  // localStorage：已通关关卡
 const app = {
   mode: "paused",                // "paused" | "running"
   level: null,
@@ -40,9 +41,51 @@ const app = {
   // 交互态
   selectedPlanetId: null,
   ghost: null,
+  hints: null,                   // 推荐方案提示行星（drawHints 渲染）
   isDragging: false,
   draggedPlanetId: null,
 };
+
+// ---------- 关卡解锁 ----------
+
+function loadPassedLevels() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY_PASSED) || "[]");
+  } catch { return []; }
+}
+
+function savePassedLevels(passed) {
+  try { localStorage.setItem(STORAGE_KEY_PASSED, JSON.stringify(passed)); } catch {}
+}
+
+// 当前关卡是否解锁：
+//   已在 passed 里 → 解锁
+//   是前一关的 direct next → 解锁
+//   否则 → 锁定
+function isLevelUnlocked(targetId) {
+  const passed = loadPassedLevels();
+  if (passed.includes(targetId)) return true;
+  const targetIdx = LEVELS.findIndex(l => l.id === targetId);
+  if (targetIdx <= 0) return true;  // 第一关默认解锁
+  // 前一关已通关？
+  const prevId = LEVELS[targetIdx - 1].id;
+  if (passed.includes(prevId)) return true;
+  return false;
+}
+
+function markLevelPassed(levelId) {
+  const passed = loadPassedLevels();
+  if (!passed.includes(levelId)) {
+    passed.push(levelId);
+    savePassedLevels(passed);
+  }
+}
+
+// 找关卡 solution（推荐方案数据）
+function getLevelSolution(levelId) {
+  const entry = LEVELS.find(l => l.id === levelId);
+  return entry ? entry.solution : null;
+}
 
 // ---------- DOM 引用 ----------
 
@@ -68,6 +111,8 @@ const btnHelpStart = document.getElementById("btn-help-start");
 const btnBgm = document.getElementById("btn-bgm");
 const bgmOnIcon = document.getElementById("bgm-on");
 const bgmOffIcon = document.getElementById("bgm-off");
+const btnHint = document.getElementById("btn-hint");
+let hintActive = false;
 
 let helpShownThisSession = false;
 let bgmAutoEnabled = false;
@@ -131,22 +176,61 @@ async function bootstrap() {
 // ---------- 关卡 ----------
 
 function setupLevelSelect() {
+  const passed = loadPassedLevels();
   for (const l of LEVELS) {
     const opt = document.createElement("option");
     opt.value = l.id;
-    opt.textContent = l.label;
+    let label = l.label;
+    if (passed.includes(l.id)) label = "✅ " + label;
+    opt.textContent = label;
+
+    if (!isLevelUnlocked(l.id)) {
+      opt.textContent = "🔒 " + l.label;
+      opt.disabled = true;
+      opt.title = "通关上一关解锁";
+    }
+
     if (l.id === DEFAULT_LEVEL) opt.selected = true;
     levelSelect.appendChild(opt);
   }
 }
 
+// 下拉里的锁态/通关标记需要动态更新（通关后重新刷新）
+function refreshLevelSelectState() {
+  const passed = loadPassedLevels();
+  const currentId = levelSelect.value;
+  const prevValue = currentId;
+  levelSelect.innerHTML = "";
+  for (const l of LEVELS) {
+    const opt = document.createElement("option");
+    opt.value = l.id;
+    let label = l.label;
+    if (passed.includes(l.id)) label = "✅ " + label;
+    opt.textContent = label;
+    if (!isLevelUnlocked(l.id)) {
+      opt.textContent = "🔒 " + l.label;
+      opt.disabled = true;
+      opt.title = "通关上一关解锁";
+    }
+    if (l.id === prevValue) opt.selected = true;
+    levelSelect.appendChild(opt);
+  }
+}
+
 async function loadLevel(name) {
+  if (!isLevelUnlocked(name)) {
+    // 理论上 disabled 的 option 点不到，这里是双重保险
+    console.warn("[loadLevel] 关卡未解锁:", name);
+    return;
+  }
   await bridge.loadLevel(name, app.canvasW, app.canvasH);
   app.level = bridge.level();
+  app.hints = null;     // 切关清空推荐提示
   recomputeScale();
   refreshState();
   app.mode = "paused";
   hideBanner();
+  draw(ctx, app);
 }
 
 // ---------- 画布 / 坐标 ----------
@@ -261,6 +345,7 @@ function hideHelp() {
 function bindEvents() {
   // BGM 按钮
   btnBgm.addEventListener("click", toggleBGM);
+  btnHint.addEventListener("click", toggleHint);
 
   // 帮助弹窗
   btnHelp.addEventListener("click", showHelp);
@@ -464,19 +549,25 @@ function loop() {
     updateControlsState();
     statusText.textContent = "结束";
 
-    // 通关自动进下一关（0.8 秒后切换，让玩家看到胜利横幅）
     if (status === "win") {
+      // 1. 标记通关 + 刷新下拉锁态（让下一关解锁立即生效）
+      markLevelPassed(levelSelect.value);
+      refreshLevelSelectState();
+
+      // 2. 自动进下一关（如果存在且已解锁）
       const idx = LEVELS.findIndex(l => l.id === levelSelect.value);
       if (idx >= 0 && idx < LEVELS.length - 1) {
         setTimeout(async () => {
           const next = LEVELS[idx + 1].id;
           levelSelect.value = next;
           hideBanner();
-          statusText.textContent = "切换到 " + LEVELS[idx + 1].label + "…";
+          statusText.textContent = "解锁 " + LEVELS[idx + 1].label + "…";
           await loadLevel(next);
           draw(ctx, app);
-          statusText.textContent = "已切换到 " + LEVELS[idx + 1].label;
+          statusText.textContent = "已解锁 " + LEVELS[idx + 1].label;
         }, 800);
+      } else if (idx === LEVELS.length - 1) {
+        statusText.textContent = "🏆 全部通关！";
       }
     }
     return;
@@ -552,6 +643,51 @@ function updateBGMButton() {
   bgmOnIcon.style.display = paused ? "none" : "";
   bgmOffIcon.style.display = paused ? "" : "none";
   btnBgm.classList.toggle("btn-primary", !paused);
+}
+
+// ---------- 推荐方案提示 ----------
+
+function toggleHint() {
+  if (hintActive) { hideHint(); } else { showHint(); }
+}
+
+function showHint() {
+  const entry = LEVELS.find(l => l.id === levelSelect.value);
+  if (!entry) return;
+  const sol = entry.solution;
+  if (!sol) return;
+
+  // 把 solution 里的原始关卡坐标缩放到当前 canvas 物理尺寸
+  // bridge.js 让关卡物理尺寸 = canvas 尺寸
+  const origW = entry.data.width || 800;
+  const origH = entry.data.height || 600;
+  const sx = app.canvasW / origW;
+  const sy = app.canvasH / origH;
+  const sMin = Math.min(sx, sy);
+
+  const hints = sol.planets.map(p => ({
+    position: { x: p.x * sx, y: p.y * sy },
+    radius: p.radius * sMin,
+    mass: p.mass,
+    label: p.label,
+  }));
+
+  app.hints = hints;
+  hintActive = true;
+  btnHint.classList.add("btn-primary");
+  // 状态栏显示提示文字
+  statusText.textContent = `💡 ${sol.hint}`;
+  draw(ctx, app);
+}
+
+function hideHint() {
+  app.hints = null;
+  hintActive = false;
+  btnHint.classList.remove("btn-primary");
+  // 恢复状态栏默认文字
+  const base = app.mode === "running" ? "运行中" : (app.mode === "paused" ? "就绪" : "结束");
+  statusText.textContent = base;
+  draw(ctx, app);
 }
 
 // ---------- 启动 ----------
