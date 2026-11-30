@@ -23,7 +23,7 @@ export async function init() {
       throw new Error("Pyodide CDN 尚未加载 —— 检查 index.html 的 <script src>");
     }
     pyodide = await loadPyodide({
-      indexURL: "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/",
+      indexURL: "pyodide/",
     });
     pyodide.FS.mkdir("/home/pyodide/gravity_marbles");
 
