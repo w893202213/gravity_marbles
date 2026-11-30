@@ -3,13 +3,11 @@
   "height": 600,
   "start": { "x": 100, "y": 300 },
   "goal": { "x": 700, "y": 300 },
-  "goal_radius": 50,
+  "goal_radius": 40,
   "initial_velocity": { "x": 0, "y": 0 },
-  "damping": 0.05,
-  "gravity_constant": 100,
+  "damping": 0.02,
+  "gravity_constant": 80,
   "dt": 1.0,
   "max_steps": 5000,
-  "planets": [
-    { "id": 1, "position": { "x": 790, "y": 300 }, "mass": 5000, "radius": 10 }
-  ]
+  "planets": []
 }
