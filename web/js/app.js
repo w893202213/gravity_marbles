@@ -471,14 +471,13 @@ function isPlanetOverlapping(x, y, radius, excludeId = null) {
   return false;
 }
 
-function onCanvasMouseUp() {
+async function onCanvasMouseUp() {
   if (!app.isDragging) return;
 
   if (app.ghost.isNew) {
     // 放置新行星 — 先检查重叠
     const g = app.ghost;
     if (isPlanetOverlapping(g.position.x, g.position.y, g.radius)) {
-      // 重叠 → 取消放置，给个视觉反馈
       statusText.textContent = "⚠️ 行星重叠，请换个位置";
       draw(ctx, app);
       app.isDragging = false;
@@ -486,23 +485,19 @@ function onCanvasMouseUp() {
       return;
     }
 
-    bridge.placePlanet(
-      g.position.x,
-      g.position.y,
-      PLANET_DEFAULTS.mass,
-      PLANET_DEFAULTS.radius,
-    ).then((newId) => {
+    const newId = await bridge.placePlanet(
+      g.position.x, g.position.y,
+      PLANET_DEFAULTS.mass, PLANET_DEFAULTS.radius,
+    );
     await refreshState();
-      app.selectedPlanetId = newId;
-      updateDeleteBtn();
-      draw(ctx, app);
-    });
+    app.selectedPlanetId = newId;
+    updateDeleteBtn();
+    draw(ctx, app);
   } else if (app.draggedPlanetId !== null) {
     // 拖拽已有行星 — 检查重叠
     const g = app.ghost;
     const dragId = app.draggedPlanetId;
     if (isPlanetOverlapping(g.position.x, g.position.y, g.radius, dragId)) {
-      // 重叠 → 取消拖拽，恢复原位
       statusText.textContent = "⚠️ 行星重叠，已恢复原位";
       draw(ctx, app);
       app.isDragging = false;
@@ -510,14 +505,9 @@ function onCanvasMouseUp() {
       app.ghost = null;
       return;
     }
-    bridge.movePlanet(
-      dragId,
-      g.position.x,
-      g.position.y,
-    ).then(() => {
+    await bridge.movePlanet(dragId, g.position.x, g.position.y);
     await refreshState();
-      draw(ctx, app);
-    });
+    draw(ctx, app);
   }
 
   app.isDragging = false;
@@ -548,36 +538,34 @@ function onClickPause() {
   draw(ctx, app);
 }
 
-function onClickReset() {
-  bridge.reset().then(() => {
-    await refreshState();
-    app.mode = "paused";
-    hideBanner();
-    updateControlsState();
-    statusText.textContent = "就绪";
-    app.selectedPlanetId = null;
-    app.isDragging = false;
-    app.ghost = null;
-    app.draggedPlanetId = null;
+async function onClickReset() {
+  await bridge.reset();
+  await refreshState();
+  app.mode = "paused";
+  hideBanner();
+  updateControlsState();
+  statusText.textContent = "就绪";
+  app.selectedPlanetId = null;
+  app.isDragging = false;
+  app.ghost = null;
+  app.draggedPlanetId = null;
 
-    // Reset = 强制回到最干净状态：无条件清空推荐提示
-    app.hints = null;
-    hintActive = false;
-    btnHint.classList.remove("btn-primary");
+  // Reset = 强制回到最干净状态：无条件清空推荐提示
+  app.hints = null;
+  hintActive = false;
+  btnHint.classList.remove("btn-primary");
 
-    updateDeleteBtn();
-    draw(ctx, app);
-  });
+  updateDeleteBtn();
+  draw(ctx, app);
 }
 
-function onClickDelete() {
+async function onClickDelete() {
   if (app.selectedPlanetId !== null && app.mode === "paused") {
-    bridge.removePlanet(app.selectedPlanetId).then(() => {
+    await bridge.removePlanet(app.selectedPlanetId);
     await refreshState();
-      app.selectedPlanetId = null;
-      updateDeleteBtn();
-      draw(ctx, app);
-    });
+    app.selectedPlanetId = null;
+    updateDeleteBtn();
+    draw(ctx, app);
   }
 }
 
