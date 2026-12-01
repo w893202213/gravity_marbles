@@ -371,6 +371,12 @@ body {
   margin: 6px 0 0;
   line-height: 1.5;
 }
+.help-note {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: #7d8aa0;
+  line-height: 1.5;
+}
 .diff-tag {
   display: inline-block;
   padding: 3px 10px;
