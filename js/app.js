@@ -383,7 +383,7 @@ function bindEvents() {
   canvas.addEventListener("mouseleave", onCanvasMouseLeave);
 }
 
-function onKeyDown(e) {
+async function onKeyDown(e) {
   // 帮助弹窗拦截 Escape 和 F1
   if (!helpModal.classList.contains("hidden")) {
     if (e.key === "Escape") { hideHelp(); e.preventDefault(); }
@@ -394,12 +394,11 @@ function onKeyDown(e) {
 
   if (e.key === "Delete" || e.key === "Backspace") {
     if (app.selectedPlanetId !== null && app.mode === "paused") {
-      bridge.removePlanet(app.selectedPlanetId).then(() => {
-    await refreshState();
-        app.selectedPlanetId = null;
-        updateDeleteBtn();
-        draw(ctx, app);
-      });
+      await bridge.removePlanet(app.selectedPlanetId);
+      await refreshState();
+      app.selectedPlanetId = null;
+      updateDeleteBtn();
+      draw(ctx, app);
       e.preventDefault();
     }
   } else if (e.key === " ") {
