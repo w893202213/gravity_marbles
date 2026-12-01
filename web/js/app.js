@@ -224,7 +224,11 @@ async function loadLevel(name) {
   }
   await bridge.loadLevel(name);
   app.level = bridge.level();
+  // 切关卡时完整复位提示状态：数据 + 标志位 + 按钮样式
+  // 只清 app.hints 会导致 hintActive 残留为 true，下一关首次点击误触发 hideHint（需点两次）
   app.hints = null;
+  hintActive = false;
+  btnHint.classList.remove("btn-primary");
   recomputeScale();
     await refreshState();
   app.mode = "paused";
