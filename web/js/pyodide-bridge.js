@@ -162,17 +162,21 @@ export function level() {
 
 export async function state() {
   _checkReady();
-  const js = pyodide.runPython(`
+  // 用 Python json.dumps + JS JSON.parse 彻底绕过 Pyodide PyProxy 层
+  // 之前直接用 runPython dict 返回 PyProxy，虽然标量自动转但有边缘情况
+  const jsonStr = pyodide.runPython(`
+import json
 _state = engine.state()
-{
+json.dumps({
   "x": _state.position.x,
   "y": _state.position.y,
   "vx": _state.velocity.x,
   "vy": _state.velocity.y,
   "step": _state.step,
   "status": _state.status.value,
-}
+})
 `);
+  const js = JSON.parse(jsonStr);
   return {
     position: { x: js.x, y: js.y },
     velocity: { x: js.vx, y: js.vy },
@@ -183,28 +187,28 @@ _state = engine.state()
 
 export async function status() {
   _checkReady();
-  return pyodide.runPython("engine.status().value");
+  // 同样用 json.dumps 确保是纯 JS 字符串
+  return pyodide.runPython(`import json; json.dumps({"s": engine.status().value})`).then(j => JSON.parse(j).s);
 }
 
 export async function planets() {
   _checkReady();
-  const arr = pyodide.runPython(`
-engine.planets()
+  const jsonStr = pyodide.runPython(`
+import json
+json.dumps([
+  {"id": p.id, "position": {"x": p.position.x, "y": p.position.y},
+   "mass": p.mass, "radius": p.radius}
+  for p in engine.planets()
+])
 `);
-  const out = [];
-  for (const p of arr) {
-    out.push({
-      id: p.id,
-      position: { x: p.position.x, y: p.position.y },
-      mass: p.mass,
-      radius: p.radius,
-    });
-  }
-  return out;
+  return JSON.parse(jsonStr);
 }
 
 export async function trajectory() {
   _checkReady();
-  const arr = pyodide.runPython(`engine.trajectory()`);
-  return arr.map(v => ({ x: v.x, y: v.y }));
+  const jsonStr = pyodide.runPython(`
+import json
+json.dumps([{"x": v.x, "y": v.y} for v in engine.trajectory()])
+`);
+  return JSON.parse(jsonStr);
 }
