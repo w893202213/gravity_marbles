@@ -571,15 +571,15 @@ async function onClickDelete() {
 
 // ---------- 主循环 ----------
 
-function loop() {
+async function loop() {
   if (app.mode !== "running") return;
 
   // 推进 1 步
-  bridge.step();
-    await refreshState();
+  await bridge.step();
+  await refreshState();
   draw(ctx, app);
 
-  const status = bridge.status();
+  const status = await bridge.status();
   if (status !== "running") {
     app.mode = "paused";
     showBannerForStatus(status);
@@ -587,11 +587,9 @@ function loop() {
     statusText.textContent = "结束";
 
     if (status === "win") {
-      // 1. 标记通关 + 刷新下拉锁态（让下一关解锁立即生效）
       markLevelPassed(levelSelect.value);
       refreshLevelSelectState();
 
-      // 2. 自动进下一关（如果存在且已解锁）
       const idx = LEVELS.findIndex(l => l.id === levelSelect.value);
       if (idx >= 0 && idx < LEVELS.length - 1) {
         setTimeout(async () => {
@@ -610,7 +608,7 @@ function loop() {
     return;
   }
 
-  requestAnimationFrame(loop);
+  requestAnimationFrame(() => loop());
 }
 
 // ---------- UI 辅助 ----------
