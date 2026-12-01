@@ -571,44 +571,55 @@ async function onClickDelete() {
 
 // ---------- 主循环 ----------
 
-async function loop() {
+function loop() {
   if (app.mode !== "running") return;
 
-  // 推进 1 步
-  await bridge.step();
-  await refreshState();
-  draw(ctx, app);
+  // 一次 runPython 做完 step + 拉所有数据（避免多帧并发 loop 导致 step 被调 N 次）
+  bridge.stepAndSnapshot().then((snap) => {
+    if (app.mode !== "running") return;  // 期间用户可能暂停了
 
-  const status = await bridge.status();
-  if (status !== "running") {
-    app.mode = "paused";
-    showBannerForStatus(status);
-    updateControlsState();
-    statusText.textContent = "结束";
+    app.state = {
+      position: { x: snap.state.x, y: snap.state.y },
+      velocity: { x: snap.state.vx, y: snap.state.vy },
+      step: snap.state.step,
+      status: snap.status,
+    };
+    app.planets = snap.planets;
+    app.trajectory = snap.trajectory;
+    app.massMax = Math.max(1, ...app.planets.map(p => p.mass), PLANET_DEFAULTS.mass);
 
-    if (status === "win") {
-      markLevelPassed(levelSelect.value);
-      refreshLevelSelectState();
+    draw(ctx, app);
 
-      const idx = LEVELS.findIndex(l => l.id === levelSelect.value);
-      if (idx >= 0 && idx < LEVELS.length - 1) {
-        setTimeout(async () => {
-          const next = LEVELS[idx + 1].id;
-          levelSelect.value = next;
-          hideBanner();
-          statusText.textContent = "解锁 " + LEVELS[idx + 1].label + "…";
-          await loadLevel(next);
-          draw(ctx, app);
-          statusText.textContent = "已解锁 " + LEVELS[idx + 1].label;
-        }, 800);
-      } else if (idx === LEVELS.length - 1) {
-        statusText.textContent = "🏆 全部通关！";
+    if (snap.status !== "running") {
+      app.mode = "paused";
+      showBannerForStatus(snap.status);
+      updateControlsState();
+      statusText.textContent = "结束";
+
+      if (snap.status === "win") {
+        markLevelPassed(levelSelect.value);
+        refreshLevelSelectState();
+
+        const idx = LEVELS.findIndex(l => l.id === levelSelect.value);
+        if (idx >= 0 && idx < LEVELS.length - 1) {
+          setTimeout(async () => {
+            const next = LEVELS[idx + 1].id;
+            levelSelect.value = next;
+            hideBanner();
+            statusText.textContent = "解锁 " + LEVELS[idx + 1].label + "…";
+            await loadLevel(next);
+            draw(ctx, app);
+            statusText.textContent = "已解锁 " + LEVELS[idx + 1].label;
+          }, 800);
+        } else if (idx === LEVELS.length - 1) {
+          statusText.textContent = "🏆 全部通关！";
+        }
       }
+      return;
     }
-    return;
-  }
 
-  requestAnimationFrame(() => loop());
+    requestAnimationFrame(loop);
+  });
 }
 
 // ---------- UI 辅助 ----------
