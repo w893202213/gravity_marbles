@@ -122,6 +122,34 @@ export async function step() {
   pyodide.runPython("engine.step()");
 }
 
+// 一次 runPython 做 step + 拉取所有数据 → 避免多帧并发 loop
+export async function stepAndSnapshot() {
+  _checkReady();
+  const jsonStr = pyodide.runPython(`
+import json
+engine.step()
+_status = engine.status().value
+_state = engine.state()
+_planets = engine.planets()
+_trajectory = engine.trajectory()
+json.dumps({
+  "status": _status,
+  "state": {
+    "x": _state.position.x, "y": _state.position.y,
+    "vx": _state.velocity.x, "vy": _state.velocity.y,
+    "step": _state.step,
+  },
+  "planets": [
+    {"id": p.id, "position": {"x": p.position.x, "y": p.position.y},
+     "mass": p.mass, "radius": p.radius}
+    for p in _planets
+  ],
+  "trajectory": [{"x": v.x, "y": v.y} for v in _trajectory],
+})
+`);
+  return JSON.parse(jsonStr);
+}
+
 export async function reset() {
   _checkReady();
   pyodide.runPython("engine.reset()");
