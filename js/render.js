@@ -54,10 +54,14 @@ export function draw(ctx, app) {
   // 小球画在 CSS 像素，和 worldToScreen 一致
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (state) {
+  if (state && state.position &&
+      isFinite(state.position.x) && isFinite(state.position.y) &&
+      isFinite(scale) && isFinite(offset.x) && isFinite(offset.y)) {
     const sx = state.position.x * scale + offset.x;
     const sy = state.position.y * scale + offset.y;
-    drawMarble(ctx, sx, sy);
+    if (isFinite(sx) && isFinite(sy)) {
+      drawMarble(ctx, sx, sy);
+    }
   }
   ctx.restore();
 }
