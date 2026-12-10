@@ -32,6 +32,42 @@ const STATUS_TO_BANNER = {
 // ---------- 应用状态 ----------
 
 const STORAGE_KEY_PASSED = "gm_passed_levels";  // localStorage：已通关关卡
+const STORAGE_KEY_FAILS = "gm_failed_counts";   // localStorage：每关累计失败次数
+
+function loadPassedLevels() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY_PASSED) || "[]"); }
+  catch { return []; }
+}
+function savePassedLevels(passed) {
+  try { localStorage.setItem(STORAGE_KEY_PASSED, JSON.stringify(passed)); } catch {}
+}
+
+function loadFailCounts() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY_FAILS) || "{}"); }
+  catch { return {}; }
+}
+function saveFailCounts(fails) {
+  try { localStorage.setItem(STORAGE_KEY_FAILS, JSON.stringify(fails)); } catch {}
+}
+
+function getFailCount(levelId) {
+  return loadFailCounts()[levelId] || 0;
+}
+function incrementFailCount(levelId) {
+  const f = loadFailCounts();
+  f[levelId] = (f[levelId] || 0) + 1;
+  saveFailCounts(f);
+  return f[levelId];
+}
+function resetFailCount(levelId) {
+  const f = loadFailCounts();
+  if (f[levelId]) { delete f[levelId]; saveFailCounts(f); }
+}
+
+function getLevelMaxFails(levelId) {
+  const lv = LEVELS.find(l => l.id === levelId);
+  return lv ? (lv.max_fails || 0) : 0;  // 0 = 无限
+}
 const app = {
   mode: "paused",                // "paused" | "running"
   level: null,
@@ -56,30 +92,18 @@ const app = {
 };
 
 // ---------- 关卡解锁 ----------
-
-function loadPassedLevels() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY_PASSED) || "[]");
-  } catch { return []; }
-}
-
-function savePassedLevels(passed) {
-  try { localStorage.setItem(STORAGE_KEY_PASSED, JSON.stringify(passed)); } catch {}
-}
+// loadPassedLevels/savePassedLevels 已在上方定义（L37-43）
 
 // 当前关卡是否解锁：
-//   已在 passed 里 → 解锁
-//   是前一关的 direct next → 解锁
-//   否则 → 锁定
+//   第一关 → 默认解锁
+//   前一关已通关 → 解锁
+//   本关之前被锁过（passed 里没了但还想进）→ 看前一关状态
 function isLevelUnlocked(targetId) {
   const passed = loadPassedLevels();
-  if (passed.includes(targetId)) return true;
   const targetIdx = LEVELS.findIndex(l => l.id === targetId);
   if (targetIdx <= 0) return true;  // 第一关默认解锁
-  // 前一关已通关？
   const prevId = LEVELS[targetIdx - 1].id;
-  if (passed.includes(prevId)) return true;
-  return false;
+  return passed.includes(prevId);
 }
 
 function markLevelPassed(levelId) {
@@ -88,6 +112,18 @@ function markLevelPassed(levelId) {
     passed.push(levelId);
     savePassedLevels(passed);
   }
+  // 通关 → 清失败计数
+  resetFailCount(levelId);
+}
+
+// 超过 max_fails 后锁回上一关
+function lockLevel(levelId) {
+  const passed = loadPassedLevels();
+  if (!passed.includes(levelId)) return;  // 已经锁了
+  const idx = LEVELS.findIndex(l => l.id === levelId);
+  // 清掉本关及之后所有 passed（锁回上一关）
+  passed.splice(passed.indexOf(levelId));
+  savePassedLevels(passed);
 }
 
 // 找关卡 solution（推荐方案数据）
@@ -196,20 +232,43 @@ async function bootstrap() {
 
 // ---------- 关卡 ----------
 
+// 状态栏显示当前关卡的失败计数（重置后/切关后刷新）
+function showFailStatus() {
+  const curId = levelSelect.value;
+  const maxFails = getLevelMaxFails(curId);
+  const cnt = getFailCount(curId);
+  if (cnt > 0 && maxFails > 0) {
+    statusText.textContent = `就绪 · 失败 ${cnt}/${maxFails}`;
+  } else if (cnt > 0) {
+    statusText.textContent = `就绪 · 已失败 ${cnt} 次`;
+  } else {
+    statusText.textContent = "就绪";
+  }
+}
+
 function setupLevelSelect() {
   const passed = loadPassedLevels();
+  const fails = loadFailCounts();
   for (const l of LEVELS) {
     const opt = document.createElement("option");
     opt.value = l.id;
     let label = l.label;
-    if (passed.includes(l.id)) label = "✅ " + label;
-    opt.textContent = label;
 
     if (!isLevelUnlocked(l.id)) {
-      opt.textContent = "🔒 " + l.label;
+      label = "🔒 " + l.label;
       opt.disabled = true;
       opt.title = "通关上一关解锁";
+    } else {
+      if (passed.includes(l.id)) label = "✅ " + l.label;
+      const mf = l.max_fails || 0;
+      const fc = fails[l.id] || 0;
+      if (mf > 0) {
+        label += ` [${fc}/${mf}]`;  // 显示失败计数
+      } else if (fc > 0) {
+        label += ` [${fc}]`;
+      }
     }
+    opt.textContent = label;
 
     if (l.id === DEFAULT_LEVEL) opt.selected = true;
     levelSelect.appendChild(opt);
@@ -255,6 +314,7 @@ async function loadLevel(name) {
   app.mode = "paused";
   hideBanner();
   draw(ctx, app);
+  showFailStatus();
 }
 
 // ---------- 画布 / 坐标 ----------
@@ -626,15 +686,16 @@ function loop() {
       app.mode = "paused";
       showBannerForStatus(snap.status);
       updateControlsState();
-      statusText.textContent = "结束";
+
+      const curId = levelSelect.value;
+      const maxFails = getLevelMaxFails(curId);
 
       if (snap.status === "win") {
-        markLevelPassed(levelSelect.value);
+        markLevelPassed(curId);
         refreshLevelSelectState();
 
-        const idx = LEVELS.findIndex(l => l.id === levelSelect.value);
+        const idx = LEVELS.findIndex(l => l.id === curId);
         if (idx >= 0 && idx < LEVELS.length - 1) {
-          // 有下一关：延迟跳关（让胜利 banner 显示一下）
           setTimeout(async () => {
             const next = LEVELS[idx + 1].id;
             levelSelect.value = next;
@@ -642,17 +703,40 @@ function loop() {
             statusText.textContent = "解锁 " + LEVELS[idx + 1].label + "…";
             await loadLevel(next);
             draw(ctx, app);
-            statusText.textContent = "已解锁 " + LEVELS[idx + 1].label;
+            showFailStatus();
           }, 800);
         } else {
-          // 最后一关通关：显示 🏆 后自动 reset，让用户可以重玩
           statusText.textContent = "🏆 全部通关！";
           setTimeout(() => { hideBanner(); onClickReset(); }, 2000);
         }
       } else {
-        // 失败（撞行星/出界/超时）：显示失败 banner 后自动 reset 回到关卡初始状态
-        // 比让玩家手动点重置更友好——尤其是手机上
-        setTimeout(() => { hideBanner(); onClickReset(); }, 1800);
+        // 失败：+1 失败计数，可能触发锁关
+        const newCount = incrementFailCount(curId);
+        statusText.textContent = maxFails > 0
+          ? `失败 ${newCount}/${maxFails}`
+          : `失败 ${newCount}`;
+
+        if (maxFails > 0 && newCount >= maxFails) {
+          // 触发锁关！
+          lockLevel(curId);
+          refreshLevelSelectState();
+          const idx = LEVELS.findIndex(l => l.id === curId);
+          const prevId = idx > 0 ? LEVELS[idx - 1].id : null;
+          setTimeout(async () => {
+            hideBanner();
+            if (prevId) {
+              // 跳回上一关
+              levelSelect.value = prevId;
+              await loadLevel(prevId);
+              draw(ctx, app);
+              statusText.textContent = `🔒 本关已锁定，请先通过 ${LEVELS[idx - 1].label}`;
+            } else {
+              onClickReset();
+            }
+          }, 1800);
+        } else {
+          setTimeout(() => { hideBanner(); onClickReset(); showFailStatus(); }, 1800);
+        }
       }
       return;
     }
