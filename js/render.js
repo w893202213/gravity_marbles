@@ -44,8 +44,8 @@ export function draw(ctx, app) {
   drawStart(ctx, level.start, scale);
   drawGoal(ctx, level.goal, level.goal_radius, scale);
   drawPlanets(ctx, planets, app.massMax, scale);
-  drawGhost(ctx, app.ghost, scale);
-  drawHints(ctx, app.hints, scale);   // 推荐方案提示（半透明虚线行星）
+  drawGhost(ctx, app.ghost, scale, app.massMax);
+  drawHints(ctx, app.hints, scale, app.massMax);   // 推荐方案提示（半透明虚线行星，按 mass 色阶）
   drawBoundary(ctx, level, scale);
 
   ctx.restore();
@@ -200,10 +200,33 @@ function drawTrajectory(ctx, trajectory, scale) {
   ctx.lineWidth = lw;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+
+  // Catmull-Rom 样条 → 二次贝塞尔（性能好，点少也平滑）
+  // 每 4 个相邻点 p0,p1,p2,p3 生成两段平滑曲线覆盖 p1→p2
   ctx.beginPath();
   ctx.moveTo(trajectory[0].x, trajectory[0].y);
-  for (let i = 1; i < trajectory.length; i++) {
-    ctx.lineTo(trajectory[i].x, trajectory[i].y);
+
+  if (trajectory.length === 2) {
+    // 只有 2 个点，直接连
+    ctx.lineTo(trajectory[1].x, trajectory[1].y);
+  } else {
+    for (let i = 0; i < trajectory.length - 1; i++) {
+      const p0 = trajectory[i - 1] || trajectory[i];
+      const p1 = trajectory[i];
+      const p2 = trajectory[i + 1];
+      const p3 = trajectory[i + 2] || trajectory[i + 1];
+
+      // Catmull-Rom 控制点 → 切线中点 (即二次贝塞尔控制点)
+      const cp1x = (p0.x + p2.x) / 2;
+      const cp1y = (p0.y + p2.y) / 2;
+      const cp2x = (p1.x + p3.x) / 2;
+      const cp2y = (p1.y + p3.y) / 2;
+
+      // 分段用 quadraticCurveTo：p1→p2 用 cp2 做控制点
+      // 但更平滑的做法是 p1 终点用 cp1，p2 起点用 cp2
+      // 实际上直接用 cp1 连到 p2 就能产生 C1 连续的平滑曲线
+      ctx.quadraticCurveTo(cp1x, cp1y, p2.x, p2.y);
+    }
   }
   ctx.stroke();
   ctx.restore();
@@ -281,8 +304,10 @@ function drawPlanets(ctx, planets, massMax, scale) {
     const strokeLw = (LINE_BASE * 0.8) / scale;
 
     ctx.save();
+    // 发光强度直接与 radius 挂钩：radius 越大发光越弥散
+    // 玩家三档 r=7/10/13 → blur=10/14/18（视觉差异显著）
     ctx.shadowColor = color.glow;
-    ctx.shadowBlur = Math.max(10, r * 0.5);
+    ctx.shadowBlur = r * 1.3;
     ctx.fillStyle = color.fill;
     ctx.beginPath();
     ctx.arc(p.position.x, p.position.y, r, 0, Math.PI * 2);
@@ -318,20 +343,30 @@ function massToColor(mass, massMax) {
   return { fill: hsl, stroke: hslStroke, glow: hslGlow };
 }
 
-// ---------- Ghost 预览（半透明虚线圆） ----------
+// ---------- Ghost 预览（半透明虚线圆，按 mass 色阶 + radius 发光） ----------
 
-function drawGhost(ctx, ghost, scale) {
+function drawGhost(ctx, ghost, scale, massMax) {
   if (!ghost) return;
   const r = ghost.radius;
   const lw = GHOST_STROKE_PX / scale;
   const isBad = ghost.overlapping;
   ctx.save();
   ctx.setLineDash([8 / scale, 6 / scale]);
+
   if (isBad) {
     ctx.strokeStyle = "rgba(255, 80, 80, 0.95)";     // 重叠 → 红色警示
     ctx.fillStyle = "rgba(255, 80, 80, 0.20)";
+  } else if (ghost.mass != null) {
+    // 正常 → 按 mass 映射色阶（和真实行星冷/暖渐变一致）
+    // massMax 默认 90 或当前最大 mass，保证 massToColor 映射有区分度
+    const effMax = Math.max(massMax || 90, 90);
+    const color = massToColor(ghost.mass, effMax);
+    ctx.strokeStyle = color.stroke;
+    ctx.fillStyle = color.fill.replace("hsl", "hsla").replace(/\)$/, ", 0.15)");
+    ctx.shadowColor = color.glow;
+    ctx.shadowBlur = r * 0.8;
   } else {
-    ctx.strokeStyle = "rgba(255, 255, 200, 0.8)";   // 正常 → 黄色虚线
+    ctx.strokeStyle = "rgba(255, 255, 200, 0.8)";
     ctx.fillStyle = "rgba(255, 255, 200, 0.15)";
   }
   ctx.lineWidth = lw;
@@ -357,21 +392,35 @@ function drawGhost(ctx, ghost, scale) {
 }
 
 // 推荐方案提示行星（半透明虚线圆，带数字标记）
-function drawHints(ctx, hints, scale) {
+function drawHints(ctx, hints, scale, massMax) {
   if (!hints || hints.length === 0) return;
-  const RING_COLOR = "rgba(0, 255, 170, 0.85)";     // 青绿色 ring（和行星的蓝黄区分）
-  const FILL_COLOR = "rgba(0, 255, 170, 0.18)";
-  const LABEL_COLOR = "rgba(0, 255, 170, 0.95)";
 
   for (let i = 0; i < hints.length; i++) {
     const h = hints[i];
     ctx.save();
 
+    // 按 mass 映射色阶（和真实行星冷/暖渐变一致）
+    const effMax = Math.max(massMax || 90, 90);
+    const color = h.mass != null ? massToColor(h.mass, effMax) : {
+      stroke: "rgba(0, 255, 170, 0.85)",
+      fill: "rgba(0, 255, 170, 0.18)",
+      glow: "rgba(0, 255, 170, 0.95)",
+    };
+
+    // 发光与 radius 挂钩（和真实行星一致）
+    ctx.shadowColor = color.glow;
+    ctx.shadowBlur = h.radius * 0.8;
+
     // 1. 行星虚线圆
     ctx.setLineDash([10 / scale, 5 / scale]);
     ctx.lineDashOffset = 0;
-    ctx.strokeStyle = RING_COLOR;
-    ctx.fillStyle = FILL_COLOR;
+    ctx.strokeStyle = color.stroke;
+    // fill: hsl → hsla 加透明度
+    let fillColor = color.fill;
+    if (fillColor.startsWith("hsl")) {
+      fillColor = fillColor.replace("hsl", "hsla").replace(/\)$/, ", 0.18)");
+    }
+    ctx.fillStyle = fillColor;
     ctx.lineWidth = 2 / scale;
     ctx.beginPath();
     ctx.arc(h.position.x, h.position.y, h.radius, 0, Math.PI * 2);
@@ -381,7 +430,7 @@ function drawHints(ctx, hints, scale) {
     // 2. 编号标记（数字圆圈，醒目）
     ctx.setLineDash([]);
     const fontPx = Math.max(11, Math.min(16, h.radius * scale * 0.7));
-    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillStyle = color.glow;
     ctx.font = `${fontPx}px -apple-system, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
