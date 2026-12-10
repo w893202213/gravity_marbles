@@ -17,6 +17,7 @@ let _engineReady = false;
 let _currentLevelData = null;   // 当前关卡原始 JSON（800×600，不变）
 let _levelName = null;
 let _playerPlanets = [];        // 玩家行星的物理世界坐标（永远在 800×600 里）
+let _initialPlanetIds = new Set();  // 关卡初始行星的 id（这些是障碍物，不能拖动/删除）
 
 const PY_MODULE_FILES = [
   "__init__.py", "vec2.py", "model.py", "physics.py", "level.py", "engine.py",
@@ -87,6 +88,7 @@ export async function loadLevel(levelName, /* canvasW, canvasH — 不再需要 
   if (!pyodide) throw new Error("Pyodide 未初始化");
   _levelName = levelName;
   _playerPlanets = [];  // 切换关卡时清空玩家行星
+  _initialPlanetIds = new Set();  // 重置初始行星标记
 
   const entry = LEVELS.find(l => l.id === levelName);
   if (!entry) throw new Error(`未知关卡: ${levelName}`);
@@ -96,6 +98,7 @@ export async function loadLevel(levelName, /* canvasW, canvasH — 不再需要 
   _currentLevelData = data;
 
   // 给 Python Engine 构建关卡
+  // 让引擎先跑起来一次 planets() 拉取初始 id，记录到 _initialPlanetIds
   pyodide.runPython(`
 import json
 _dict = json.loads(${JSON.stringify(JSON.stringify(data))})
@@ -104,6 +107,20 @@ engine = Engine(_level)
 print("[py] level:", _level.width, "x", _level.height,
       "goal=(", _level.goal.x, _level.goal.y, ")")
 `);
+
+  // 拉取初始行星 id 并标记（关卡初始的障碍物永远是"不可动"的）
+  const initIdsJson = pyodide.runPython(`
+import json
+json.dumps([p.id for p in engine.planets()])
+`);
+  try {
+    const ids = JSON.parse(initIdsJson);
+    for (const id of ids) _initialPlanetIds.add(id);
+    console.log(`[bridge] 初始障碍物行星 ${ids.length} 个: ids=${ids}`);
+  } catch (e) {
+    console.warn("[bridge] 解析初始行星 id 失败:", e);
+  }
+
   _engineReady = true;
   console.log("[bridge] loadLevel OK:", levelName);
 }
@@ -154,6 +171,7 @@ export async function reset() {
   _checkReady();
   pyodide.runPython("engine.reset()");
   _playerPlanets = [];
+  // reset 不清除 _initialPlanetIds —— 关卡没变，初始障碍物还是那批
 }
 
 // ---------- 行星管理 ----------
@@ -186,6 +204,11 @@ export async function removePlanet(id) {
 
 export function level() {
   return _currentLevelData;  // 800×600 原始数据
+}
+
+// 判断某个 planet id 是关卡初始障碍物（不可拖动/删除）还是玩家放置的
+export function isInitialPlanet(id) {
+  return _initialPlanetIds.has(id);
 }
 
 export async function state() {
