@@ -13,11 +13,11 @@ import * as bgm from "./bgm.js";
 // sweet spot 位置对 mass 敏感——hint 系统按当前 size 切换推荐点
 const PLANET_SIZES = {
   small:  { mass: 35, radius: 7,  label: "小" },  // 精细微调，不易挡路径
-  medium: { mass: 60, radius: 10, label: "中" },  // 平衡，默认
+  medium: { mass: 60, radius: 10, label: "中" },  // 平衡
   large:  { mass: 90, radius: 13, label: "大" },  // 强力牵引，但半径大易撞
 };
 const PLANET_SIZE_ORDER = ["small", "medium", "large"];
-let currentPlanetSize = "medium";  // 默认中档
+let currentPlanetSize = "small";  // 默认小档（更精细的操作感）
 
 function currentPlanetParams() { return PLANET_SIZES[currentPlanetSize]; }
 const PLANET_DEFAULTS = currentPlanetParams;  // 兼容层，已废弃，新代码用 currentPlanetParams()
@@ -175,11 +175,10 @@ async function bootstrap() {
     // 绑定事件
     bindEvents();
 
-    // 行星大小切换按钮：默认选中 medium，设置初始高亮
+    // 行星大小切换按钮：默认选中 small，设置初始高亮
     for (const [key, btn] of Object.entries(SIZE_BUTTONS)) {
       if (!btn) continue;
-      btn.classList.toggle("btn-primary", key === currentPlanetSize);
-      btn.classList.toggle("btn-ghost", key !== currentPlanetSize);
+      btn.classList.toggle("active", key === currentPlanetSize);
     }
 
     // 监听首次用户交互解锁 BGM（必须有 click/keydown 后 AudioContext 才能 start）
@@ -465,7 +464,7 @@ function onCanvasMouseDown(e) {
     app.isDragging = true;
     // 新行星用当前选中的 size，拖拽中 ghost 跟随鼠标
     const cp = currentPlanetParams();
-    app.ghost = { position: { x: wx, y: wy }, radius: cp.radius, isNew: true };
+    app.ghost = { position: { x: wx, y: wy }, radius: cp.radius, mass: cp.mass, isNew: true };
     updateDeleteBtn();
     draw(ctx, app);
   }
@@ -635,6 +634,7 @@ function loop() {
 
         const idx = LEVELS.findIndex(l => l.id === levelSelect.value);
         if (idx >= 0 && idx < LEVELS.length - 1) {
+          // 有下一关：延迟跳关（让胜利 banner 显示一下）
           setTimeout(async () => {
             const next = LEVELS[idx + 1].id;
             levelSelect.value = next;
@@ -644,9 +644,15 @@ function loop() {
             draw(ctx, app);
             statusText.textContent = "已解锁 " + LEVELS[idx + 1].label;
           }, 800);
-        } else if (idx === LEVELS.length - 1) {
+        } else {
+          // 最后一关通关：显示 🏆 后自动 reset，让用户可以重玩
           statusText.textContent = "🏆 全部通关！";
+          setTimeout(() => { hideBanner(); onClickReset(); }, 2000);
         }
+      } else {
+        // 失败（撞行星/出界/超时）：显示失败 banner 后自动 reset 回到关卡初始状态
+        // 比让玩家手动点重置更友好——尤其是手机上
+        setTimeout(() => { hideBanner(); onClickReset(); }, 1800);
       }
       return;
     }
@@ -732,11 +738,11 @@ function changePlanetSize(newSize) {
 
   currentPlanetSize = newSize;
 
-  // 更新按钮高亮
+  // 切换 .btn-size.active（CSS 定义在 btn-size 组上，负责发光高亮）
+  // 用 active 而非 btn-primary：CSS 只对 .btn-size.active 有青色发光样式
   for (const [key, btn] of Object.entries(SIZE_BUTTONS)) {
     if (!btn) continue;
-    btn.classList.toggle("btn-primary", key === newSize);
-    btn.classList.toggle("btn-ghost", key !== newSize);
+    btn.classList.toggle("active", key === newSize);
   }
 
   // 如果 hint 提示显示中 → 重绘（确保 radius/mass 与当前 size 一致）
