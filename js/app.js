@@ -8,10 +8,19 @@ import * as bgm from "./bgm.js";
 
 // ---------- 全局配置 ----------
 
-const PLANET_DEFAULTS = {
-  mass: 60,
-  radius: 10,
+// 玩家行星三档尺寸：质量越大引力越强，但碰撞半径也越大
+// mass 直接影响 F = G·m/d²，radius 决定碰撞与视觉尺寸
+// sweet spot 位置对 mass 敏感——hint 系统按当前 size 切换推荐点
+const PLANET_SIZES = {
+  small:  { mass: 35, radius: 7,  label: "小" },  // 精细微调，不易挡路径
+  medium: { mass: 60, radius: 10, label: "中" },  // 平衡，默认
+  large:  { mass: 90, radius: 13, label: "大" },  // 强力牵引，但半径大易撞
 };
+const PLANET_SIZE_ORDER = ["small", "medium", "large"];
+let currentPlanetSize = "medium";  // 默认中档
+
+function currentPlanetParams() { return PLANET_SIZES[currentPlanetSize]; }
+const PLANET_DEFAULTS = currentPlanetParams;  // 兼容层，已废弃，新代码用 currentPlanetParams()
 
 const STATUS_TO_BANNER = {
   win: { text: "胜 利", cls: "win" },
@@ -114,6 +123,12 @@ const bgmOffIcon = document.getElementById("bgm-off");
 const btnHint = document.getElementById("btn-hint");
 let hintActive = false;
 
+// 行星大小三档切换按钮
+const btnSizeSmall = document.getElementById("btn-size-small");
+const btnSizeMedium = document.getElementById("btn-size-medium");
+const btnSizeLarge = document.getElementById("btn-size-large");
+const SIZE_BUTTONS = { small: btnSizeSmall, medium: btnSizeMedium, large: btnSizeLarge };
+
 let helpShownThisSession = false;
 let bgmAutoEnabled = false;
 
@@ -159,6 +174,13 @@ async function bootstrap() {
 
     // 绑定事件
     bindEvents();
+
+    // 行星大小切换按钮：默认选中 medium，设置初始高亮
+    for (const [key, btn] of Object.entries(SIZE_BUTTONS)) {
+      if (!btn) continue;
+      btn.classList.toggle("btn-primary", key === currentPlanetSize);
+      btn.classList.toggle("btn-ghost", key !== currentPlanetSize);
+    }
 
     // 监听首次用户交互解锁 BGM（必须有 click/keydown 后 AudioContext 才能 start）
     window.addEventListener("click", unlockBGM, { once: true });
@@ -313,7 +335,7 @@ async function refreshState() {
     }
   }
   // massMax 取所有行星 + 默认 mass 里的最大值（避免空数组时为 0）
-  let mMax = PLANET_DEFAULTS.mass;
+  let mMax = currentPlanetParams().mass;
   for (const p of app.planets) if (p.mass > mMax) mMax = p.mass;
   app.massMax = mMax;
 }
@@ -355,6 +377,11 @@ function bindEvents() {
   // BGM 按钮
   btnBgm.addEventListener("click", toggleBGM);
   btnHint.addEventListener("click", toggleHint);
+
+  // 行星大小切换
+  for (const [key, btn] of Object.entries(SIZE_BUTTONS)) {
+    btn.addEventListener("click", () => changePlanetSize(key));
+  }
 
   // 帮助弹窗
   btnHelp.addEventListener("click", showHelp);
@@ -436,8 +463,9 @@ function onCanvasMouseDown(e) {
   if (hitTestField(wx, wy)) {
     app.selectedPlanetId = null;
     app.isDragging = true;
-    // 新行星用默认参数，拖拽中 ghost 跟随鼠标
-    app.ghost = { position: { x: wx, y: wy }, radius: PLANET_DEFAULTS.radius, isNew: true };
+    // 新行星用当前选中的 size，拖拽中 ghost 跟随鼠标
+    const cp = currentPlanetParams();
+    app.ghost = { position: { x: wx, y: wy }, radius: cp.radius, isNew: true };
     updateDeleteBtn();
     draw(ctx, app);
   }
@@ -489,9 +517,10 @@ async function onCanvasMouseUp() {
       return;
     }
 
+    const cp = currentPlanetParams();
     const newId = await bridge.placePlanet(
       g.position.x, g.position.y,
-      PLANET_DEFAULTS.mass, PLANET_DEFAULTS.radius,
+      cp.mass, cp.radius,
     );
     await refreshState();
     app.selectedPlanetId = newId;
@@ -590,7 +619,7 @@ function loop() {
     };
     app.planets = snap.planets;
     app.trajectory = snap.trajectory;
-    app.massMax = Math.max(1, ...app.planets.map(p => p.mass), PLANET_DEFAULTS.mass);
+    app.massMax = Math.max(1, ...app.planets.map(p => p.mass), currentPlanetParams().mass);
 
     draw(ctx, app);
 
@@ -695,6 +724,31 @@ function updateBGMButton() {
   btnBgm.classList.toggle("btn-primary", !paused);
 }
 
+// ---------- 行星大小切换 ----------
+
+function changePlanetSize(newSize) {
+  if (!PLANET_SIZES[newSize]) return;
+  if (newSize === currentPlanetSize) return;  // 已选中，noop
+
+  currentPlanetSize = newSize;
+
+  // 更新按钮高亮
+  for (const [key, btn] of Object.entries(SIZE_BUTTONS)) {
+    if (!btn) continue;
+    btn.classList.toggle("btn-primary", key === newSize);
+    btn.classList.toggle("btn-ghost", key !== newSize);
+  }
+
+  // 如果 hint 提示显示中 → 重绘（确保 radius/mass 与当前 size 一致）
+  if (hintActive) showHint();
+
+  // ghost 跟随鼠标中 → 立刻更新半径让玩家看到
+  const cp = currentPlanetParams();
+  if (app.ghost && app.isDragging) app.ghost.radius = cp.radius;
+
+  draw(ctx, app);
+}
+
 // ---------- 推荐方案提示 ----------
 
 function toggleHint() {
@@ -708,12 +762,15 @@ function showHint() {
   if (!sol) return;
 
   // 关卡物理世界永远是原始尺寸（默认 800×600）
-  // solution 里的坐标 x,y 就是物理世界坐标 → 直接用！
-  // radius 用 PLANET_DEFAULTS.radius = 10，也是物理世界单位，和玩家行星一致
-  const hints = sol.planets.map(p => ({
+  // 每关为三档 size 预搜了独立 sweet spot：size_solutions[small/medium/large]
+  // 优先取当前 size 对应的坐标，fallback 到 sol.planets（medium 原始位置）
+  const sizeList = sol.size_solutions && sol.size_solutions[currentPlanetSize];
+  const planetList = sizeList || sol.planets;
+  const cp = currentPlanetParams();
+  const hints = planetList.map(p => ({
     position: { x: p.x, y: p.y },
-    radius: PLANET_DEFAULTS.radius,
-    mass: PLANET_DEFAULTS.mass,
+    radius: cp.radius,
+    mass: cp.mass,
     label: p.label,
   }));
 
