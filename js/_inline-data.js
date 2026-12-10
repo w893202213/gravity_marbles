@@ -377,16 +377,806 @@ class Engine:
 };
 
 export const LEVELS = [
-  { id: "level1", label: "第 1 关", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 300}, "goal": {"x": 500, "y": 300}, "goal_radius": 55, "initial_velocity": {"x": 7, "y": -1.2}, "damping": 0.025, "gravity_constant": 26, "dt": 1.0, "max_steps": 4000, "planets": []}, solution: {"hint": "小球初速度偏上，在终点左下方放一颗行星，把轨迹压回终点圆（区域很宽，放心放）", "planets": [{"x": 520, "y": 310, "mass": 60, "radius": 10, "label": "推荐"}]} },
-  { id: "level2", label: "第 2 关", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 300}, "goal": {"x": 500, "y": 300}, "goal_radius": 50, "initial_velocity": {"x": 7, "y": -1.2}, "damping": 0.022, "gravity_constant": 45, "dt": 1.0, "max_steps": 4000, "planets": []}, solution: {"hint": "同样是偏上的轨迹，引力更强一些，在终点下方放行星拉回", "planets": [{"x": 520, "y": 310, "mass": 60, "radius": 10, "label": "推荐"}]} },
-  { id: "level3", label: "第 3 关", data: {"width": 800, "height": 600, "start": {"x": 120, "y": 460}, "goal": {"x": 620, "y": 160}, "goal_radius": 45, "initial_velocity": {"x": 6.0, "y": -3.6}, "damping": 0.018, "gravity_constant": 52, "dt": 1.0, "max_steps": 4000, "planets": []}, solution: {"hint": "对角线关卡，在终点附近放行星修正偏航，把小球吸进终点", "planets": [{"x": 640, "y": 150, "mass": 60, "radius": 10, "label": "推荐"}]} },
-  { id: "level4", label: "第 4 关", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 150}, "goal": {"x": 660, "y": 460}, "goal_radius": 40, "initial_velocity": {"x": 5.4, "y": 2.6}, "damping": 0.015, "gravity_constant": 55, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 650, "y": 100}, "mass": 60, "radius": 12}]}, solution: {"hint": "右上角有一颗干扰行星会带偏小球，在终点下方放行星抵消扰动", "planets": [{"x": 640, "y": 470, "mass": 60, "radius": 10, "label": "推荐"}]} },
-  { id: "level5", label: "第 5 关", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 150}, "goal": {"x": 650, "y": 450}, "goal_radius": 36, "initial_velocity": {"x": 5.2, "y": 2.5}, "damping": 0.012, "gravity_constant": 76, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 380, "y": 300}, "mass": 100, "radius": 14}]}, solution: {"hint": "中央障碍会挡下小球，在下方放一颗行星牵引小球绕过障碍", "planets": [{"x": 560, "y": 550, "mass": 60, "radius": 10, "label": "推荐"}]} },
-  { id: "level6", label: "第 6 关", data: {"width": 800, "height": 600, "start": {"x": 150, "y": 500}, "goal": {"x": 700, "y": 120}, "goal_radius": 32, "initial_velocity": {"x": 5.0, "y": -3.4}, "damping": 0.01, "gravity_constant": 92, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 420, "y": 300}, "mass": 95, "radius": 14}]}, solution: {"hint": "反向大对角，挡路行星截断直线路径，在上方放行星牵引绕行", "planets": [{"x": 440, "y": 110, "mass": 60, "radius": 10, "label": "推荐"}]} },
-  { id: "level7", label: "第 7 关", data: {"width": 800, "height": 600, "start": {"x": 80, "y": 300}, "goal": {"x": 720, "y": 300}, "goal_radius": 28, "initial_velocity": {"x": 7.2, "y": 0.8}, "damping": 0.008, "gravity_constant": 102, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 330, "y": 150}, "mass": 75, "radius": 12}, {"id": 2, "position": {"x": 500, "y": 460}, "mass": 75, "radius": 12}]}, solution: {"hint": "两颗行星上下夹击，在走廊右侧放行星稳住小球，穿过夹缝", "planets": [{"x": 640, "y": 350, "mass": 60, "radius": 10, "label": "推荐"}]} },
-  { id: "level8", label: "第 8 关", data: {"width": 800, "height": 600, "start": {"x": 100, "y": 100}, "goal": {"x": 700, "y": 500}, "goal_radius": 24, "initial_velocity": {"x": 5.8, "y": 3.4}, "damping": 0.006, "gravity_constant": 112, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 280, "y": 430}, "mass": 100, "radius": 13}, {"id": 2, "position": {"x": 600, "y": 180}, "mass": 100, "radius": 13}]}, solution: {"hint": "双侧引力扰动，在中场放一颗行星修正被带偏的轨迹", "planets": [{"x": 600, "y": 390, "mass": 60, "radius": 10, "label": "推荐"}]} },
-  { id: "level9", label: "第 9 关", data: {"width": 800, "height": 600, "start": {"x": 80, "y": 80}, "goal": {"x": 720, "y": 520}, "goal_radius": 21, "initial_velocity": {"x": 6.5, "y": 3.8}, "damping": 0.005, "gravity_constant": 126, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 280, "y": 420}, "mass": 140, "radius": 14}, {"id": 2, "position": {"x": 550, "y": 200}, "mass": 140, "radius": 14}, {"id": 3, "position": {"x": 640, "y": 380}, "mass": 120, "radius": 12}]}, solution: {"hint": "三颗行星连环偏转、终点很小，在终点旁放行星做最后微调", "planets": [{"x": 680, "y": 550, "mass": 60, "radius": 10, "label": "推荐"}]} },
-  { id: "level10", label: "第 10 关", data: {"width": 800, "height": 600, "start": {"x": 60, "y": 540}, "goal": {"x": 740, "y": 80}, "goal_radius": 18, "initial_velocity": {"x": 6.2, "y": -3.9}, "damping": 0.004, "gravity_constant": 142, "dt": 1.0, "max_steps": 4000, "planets": [{"id": 1, "position": {"x": 260, "y": 260}, "mass": 140, "radius": 14}, {"id": 2, "position": {"x": 470, "y": 420}, "mass": 140, "radius": 14}, {"id": 3, "position": {"x": 620, "y": 200}, "mass": 130, "radius": 13}]}, solution: {"hint": "终极挑战：极小终点 + 三星引力场，在终点上方精准微调入环", "planets": [{"x": 640, "y": 230, "mass": 60, "radius": 10, "label": "推荐"}]} }
+  {
+    id: "level1",
+    label: "\u7b2c 1 \u5173",
+    data: {
+      width: 800,
+      height: 600,
+      start: {
+        x: 100,
+        y: 300
+      },
+      goal: {
+        x: 500,
+        y: 300
+      },
+      goal_radius: 55,
+      initial_velocity: {
+        x: 7,
+        y: -1.2
+      },
+      damping: 0.025,
+      gravity_constant: 26,
+      dt: 1.0,
+      max_steps: 4000,
+      planets: [
+
+      ]
+    },
+    solution: {
+      hint: "\u5c0f\u7403\u521d\u901f\u5ea6\u504f\u4e0a\uff0c\u5728\u7ec8\u70b9\u5de6\u4e0b\u65b9\u653e\u4e00\u9897\u884c\u661f\uff0c\u628a\u8f68\u8ff9\u538b\u56de\u7ec8\u70b9\u5706\uff08\u533a\u57df\u5f88\u5bbd\uff0c\u653e\u5fc3\u653e\uff09",
+      planets: [
+        {
+          x: 520,
+          y: 310,
+          mass: 60,
+          radius: 10,
+          label: "\u63a8\u8350"
+        }
+      ],
+      size_solutions: {
+        small: [
+          {
+            x: 520,
+            y: 310,
+            mass: 35,
+            radius: 7,
+            label: "\u63a8\u8350"
+          }
+        ],
+        medium: [
+          {
+            x: 520,
+            y: 310,
+            mass: 60,
+            radius: 10,
+            label: "\u63a8\u8350"
+          }
+        ],
+        large: [
+          {
+            x: 520,
+            y: 310,
+            mass: 90,
+            radius: 13,
+            label: "\u63a8\u8350"
+          }
+        ]
+      }
+    }
+  },
+  {
+    id: "level2",
+    label: "\u7b2c 2 \u5173",
+    data: {
+      width: 800,
+      height: 600,
+      start: {
+        x: 100,
+        y: 300
+      },
+      goal: {
+        x: 500,
+        y: 300
+      },
+      goal_radius: 50,
+      initial_velocity: {
+        x: 7,
+        y: -1.2
+      },
+      damping: 0.022,
+      gravity_constant: 45,
+      dt: 1.0,
+      max_steps: 4000,
+      planets: [
+
+      ]
+    },
+    solution: {
+      hint: "\u540c\u6837\u662f\u504f\u4e0a\u7684\u8f68\u8ff9\uff0c\u5f15\u529b\u66f4\u5f3a\u4e00\u4e9b\uff0c\u5728\u7ec8\u70b9\u4e0b\u65b9\u653e\u884c\u661f\u62c9\u56de",
+      planets: [
+        {
+          x: 520,
+          y: 310,
+          mass: 60,
+          radius: 10,
+          label: "\u63a8\u8350"
+        }
+      ],
+      size_solutions: {
+        small: [
+          {
+            x: 520,
+            y: 310,
+            mass: 35,
+            radius: 7,
+            label: "\u63a8\u8350"
+          }
+        ],
+        medium: [
+          {
+            x: 520,
+            y: 310,
+            mass: 60,
+            radius: 10,
+            label: "\u63a8\u8350"
+          }
+        ],
+        large: [
+          {
+            x: 520,
+            y: 310,
+            mass: 90,
+            radius: 13,
+            label: "\u63a8\u8350"
+          }
+        ]
+      }
+    }
+  },
+  {
+    id: "level3",
+    label: "\u7b2c 3 \u5173",
+    data: {
+      width: 800,
+      height: 600,
+      start: {
+        x: 120,
+        y: 460
+      },
+      goal: {
+        x: 620,
+        y: 160
+      },
+      goal_radius: 45,
+      initial_velocity: {
+        x: 6.0,
+        y: -3.6
+      },
+      damping: 0.018,
+      gravity_constant: 52,
+      dt: 1.0,
+      max_steps: 4000,
+      planets: [
+
+      ]
+    },
+    solution: {
+      hint: "\u5bf9\u89d2\u7ebf\u5173\u5361\uff0c\u5728\u7ec8\u70b9\u9644\u8fd1\u653e\u884c\u661f\u4fee\u6b63\u504f\u822a\uff0c\u628a\u5c0f\u7403\u5438\u8fdb\u7ec8\u70b9",
+      planets: [
+        {
+          x: 640,
+          y: 150,
+          mass: 60,
+          radius: 10,
+          label: "\u63a8\u8350"
+        }
+      ],
+      size_solutions: {
+        small: [
+          {
+            x: 640,
+            y: 150,
+            mass: 35,
+            radius: 7,
+            label: "\u63a8\u8350"
+          }
+        ],
+        medium: [
+          {
+            x: 640,
+            y: 150,
+            mass: 60,
+            radius: 10,
+            label: "\u63a8\u8350"
+          }
+        ],
+        large: [
+          {
+            x: 640,
+            y: 150,
+            mass: 90,
+            radius: 13,
+            label: "\u63a8\u8350"
+          }
+        ]
+      }
+    }
+  },
+  {
+    id: "level4",
+    label: "\u7b2c 4 \u5173",
+    data: {
+      width: 800,
+      height: 600,
+      start: {
+        x: 100,
+        y: 150
+      },
+      goal: {
+        x: 660,
+        y: 460
+      },
+      goal_radius: 40,
+      initial_velocity: {
+        x: 5.4,
+        y: 2.6
+      },
+      damping: 0.015,
+      gravity_constant: 55,
+      dt: 1.0,
+      max_steps: 4000,
+      planets: [
+        {
+          id: 1,
+          position: {
+            x: 650,
+            y: 100
+          },
+          mass: 60,
+          radius: 12
+        }
+      ]
+    },
+    solution: {
+      hint: "\u53f3\u4e0a\u89d2\u6709\u4e00\u9897\u5e72\u6270\u884c\u661f\u4f1a\u5e26\u504f\u5c0f\u7403\uff0c\u5728\u7ec8\u70b9\u4e0b\u65b9\u653e\u884c\u661f\u62b5\u6d88\u6270\u52a8",
+      planets: [
+        {
+          x: 640,
+          y: 470,
+          mass: 60,
+          radius: 10,
+          label: "\u63a8\u8350"
+        }
+      ],
+      size_solutions: {
+        small: [
+          {
+            x: 588,
+            y: 406,
+            mass: 35,
+            radius: 7,
+            label: "\u63a8\u8350"
+          }
+        ],
+        medium: [
+          {
+            x: 640,
+            y: 470,
+            mass: 60,
+            radius: 10,
+            label: "\u63a8\u8350"
+          }
+        ],
+        large: [
+          {
+            x: 640,
+            y: 470,
+            mass: 90,
+            radius: 13,
+            label: "\u63a8\u8350"
+          }
+        ]
+      }
+    }
+  },
+  {
+    id: "level5",
+    label: "\u7b2c 5 \u5173",
+    data: {
+      width: 800,
+      height: 600,
+      start: {
+        x: 100,
+        y: 150
+      },
+      goal: {
+        x: 650,
+        y: 450
+      },
+      goal_radius: 36,
+      initial_velocity: {
+        x: 5.2,
+        y: 2.5
+      },
+      damping: 0.012,
+      gravity_constant: 76,
+      dt: 1.0,
+      max_steps: 4000,
+      planets: [
+        {
+          id: 1,
+          position: {
+            x: 380,
+            y: 300
+          },
+          mass: 100,
+          radius: 14
+        }
+      ]
+    },
+    solution: {
+      hint: "\u4e2d\u592e\u969c\u788d\u4f1a\u6321\u4e0b\u5c0f\u7403\uff0c\u5728\u4e0b\u65b9\u653e\u4e00\u9897\u884c\u661f\u7275\u5f15\u5c0f\u7403\u7ed5\u8fc7\u969c\u788d",
+      planets: [
+        {
+          x: 560,
+          y: 550,
+          mass: 60,
+          radius: 10,
+          label: "\u63a8\u8350"
+        }
+      ],
+      size_solutions: {
+        small: [
+          {
+            x: 460,
+            y: 450,
+            mass: 35,
+            radius: 7,
+            label: "\u63a8\u8350"
+          }
+        ],
+        medium: [
+          {
+            x: 560,
+            y: 550,
+            mass: 60,
+            radius: 10,
+            label: "\u63a8\u8350"
+          }
+        ],
+        large: [
+          {
+            x: 460,
+            y: 510,
+            mass: 90,
+            radius: 13,
+            label: "\u63a8\u8350"
+          }
+        ]
+      }
+    }
+  },
+  {
+    id: "level6",
+    label: "\u7b2c 6 \u5173",
+    data: {
+      width: 800,
+      height: 600,
+      start: {
+        x: 150,
+        y: 500
+      },
+      goal: {
+        x: 700,
+        y: 120
+      },
+      goal_radius: 32,
+      initial_velocity: {
+        x: 5.0,
+        y: -3.4
+      },
+      damping: 0.01,
+      gravity_constant: 92,
+      dt: 1.0,
+      max_steps: 4000,
+      planets: [
+        {
+          id: 1,
+          position: {
+            x: 420,
+            y: 300
+          },
+          mass: 95,
+          radius: 14
+        }
+      ]
+    },
+    solution: {
+      hint: "\u53cd\u5411\u5927\u5bf9\u89d2\uff0c\u6321\u8def\u884c\u661f\u622a\u65ad\u76f4\u7ebf\u8def\u5f84\uff0c\u5728\u4e0a\u65b9\u653e\u884c\u661f\u7275\u5f15\u7ed5\u884c",
+      planets: [
+        {
+          x: 440,
+          y: 110,
+          mass: 60,
+          radius: 10,
+          label: "\u63a8\u8350"
+        }
+      ],
+      size_solutions: {
+        small: [
+          {
+            x: 376,
+            y: 178,
+            mass: 35,
+            radius: 7,
+            label: "\u63a8\u8350"
+          }
+        ],
+        medium: [
+          {
+            x: 440,
+            y: 110,
+            mass: 60,
+            radius: 10,
+            label: "\u63a8\u8350"
+          }
+        ],
+        large: [
+          {
+            x: 496,
+            y: 34,
+            mass: 90,
+            radius: 13,
+            label: "\u63a8\u8350"
+          }
+        ]
+      }
+    }
+  },
+  {
+    id: "level7",
+    label: "\u7b2c 7 \u5173",
+    data: {
+      width: 800,
+      height: 600,
+      start: {
+        x: 80,
+        y: 300
+      },
+      goal: {
+        x: 720,
+        y: 300
+      },
+      goal_radius: 28,
+      initial_velocity: {
+        x: 7.2,
+        y: 0.8
+      },
+      damping: 0.008,
+      gravity_constant: 102,
+      dt: 1.0,
+      max_steps: 4000,
+      planets: [
+        {
+          id: 1,
+          position: {
+            x: 330,
+            y: 150
+          },
+          mass: 75,
+          radius: 12
+        },
+        {
+          id: 2,
+          position: {
+            x: 500,
+            y: 460
+          },
+          mass: 75,
+          radius: 12
+        }
+      ]
+    },
+    solution: {
+      hint: "\u4e24\u9897\u884c\u661f\u4e0a\u4e0b\u5939\u51fb\uff0c\u5728\u8d70\u5eca\u53f3\u4fa7\u653e\u884c\u661f\u7a33\u4f4f\u5c0f\u7403\uff0c\u7a7f\u8fc7\u5939\u7f1d",
+      planets: [
+        {
+          x: 640,
+          y: 350,
+          mass: 60,
+          radius: 10,
+          label: "\u63a8\u8350"
+        }
+      ],
+      size_solutions: {
+        small: [
+          {
+            x: 684,
+            y: 322,
+            mass: 35,
+            radius: 7,
+            label: "\u63a8\u8350"
+          }
+        ],
+        medium: [
+          {
+            x: 640,
+            y: 350,
+            mass: 60,
+            radius: 10,
+            label: "\u63a8\u8350"
+          }
+        ],
+        large: [
+          {
+            x: 640,
+            y: 350,
+            mass: 90,
+            radius: 13,
+            label: "\u63a8\u8350"
+          }
+        ]
+      }
+    }
+  },
+  {
+    id: "level8",
+    label: "\u7b2c 8 \u5173",
+    data: {
+      width: 800,
+      height: 600,
+      start: {
+        x: 100,
+        y: 100
+      },
+      goal: {
+        x: 700,
+        y: 500
+      },
+      goal_radius: 24,
+      initial_velocity: {
+        x: 5.8,
+        y: 3.4
+      },
+      damping: 0.006,
+      gravity_constant: 112,
+      dt: 1.0,
+      max_steps: 4000,
+      planets: [
+        {
+          id: 1,
+          position: {
+            x: 280,
+            y: 430
+          },
+          mass: 100,
+          radius: 13
+        },
+        {
+          id: 2,
+          position: {
+            x: 600,
+            y: 180
+          },
+          mass: 100,
+          radius: 13
+        }
+      ]
+    },
+    solution: {
+      hint: "\u53cc\u4fa7\u5f15\u529b\u6270\u52a8\uff0c\u5728\u4e2d\u573a\u653e\u4e00\u9897\u884c\u661f\u4fee\u6b63\u88ab\u5e26\u504f\u7684\u8f68\u8ff9",
+      planets: [
+        {
+          x: 600,
+          y: 390,
+          mass: 60,
+          radius: 10,
+          label: "\u63a8\u8350"
+        }
+      ],
+      size_solutions: {
+        small: [
+          {
+            x: 512,
+            y: 458,
+            mass: 35,
+            radius: 7,
+            label: "\u63a8\u8350"
+          }
+        ],
+        medium: [
+          {
+            x: 600,
+            y: 390,
+            mass: 60,
+            radius: 10,
+            label: "\u63a8\u8350"
+          }
+        ],
+        large: [
+          {
+            x: 596,
+            y: 446,
+            mass: 90,
+            radius: 13,
+            label: "\u63a8\u8350"
+          }
+        ]
+      }
+    }
+  },
+  {
+    id: "level9",
+    label: "\u7b2c 9 \u5173",
+    data: {
+      width: 800,
+      height: 600,
+      start: {
+        x: 80,
+        y: 80
+      },
+      goal: {
+        x: 720,
+        y: 520
+      },
+      goal_radius: 21,
+      initial_velocity: {
+        x: 6.5,
+        y: 3.8
+      },
+      damping: 0.005,
+      gravity_constant: 126,
+      dt: 1.0,
+      max_steps: 4000,
+      planets: [
+        {
+          id: 1,
+          position: {
+            x: 280,
+            y: 420
+          },
+          mass: 140,
+          radius: 14
+        },
+        {
+          id: 2,
+          position: {
+            x: 550,
+            y: 200
+          },
+          mass: 140,
+          radius: 14
+        },
+        {
+          id: 3,
+          position: {
+            x: 640,
+            y: 380
+          },
+          mass: 120,
+          radius: 12
+        }
+      ]
+    },
+    solution: {
+      hint: "\u4e09\u9897\u884c\u661f\u8fde\u73af\u504f\u8f6c\u3001\u7ec8\u70b9\u5f88\u5c0f\uff0c\u5728\u7ec8\u70b9\u65c1\u653e\u884c\u661f\u505a\u6700\u540e\u5fae\u8c03",
+      planets: [
+        {
+          x: 680,
+          y: 550,
+          mass: 60,
+          radius: 10,
+          label: "\u63a8\u8350"
+        }
+      ],
+      size_solutions: {
+        small: [
+          {
+            x: 680,
+            y: 550,
+            mass: 35,
+            radius: 7,
+            label: "\u63a8\u8350"
+          }
+        ],
+        medium: [
+          {
+            x: 680,
+            y: 550,
+            mass: 60,
+            radius: 10,
+            label: "\u63a8\u8350"
+          }
+        ],
+        large: [
+          {
+            x: 688,
+            y: 558,
+            mass: 90,
+            radius: 13,
+            label: "\u63a8\u8350"
+          }
+        ]
+      }
+    }
+  },
+  {
+    id: "level10",
+    label: "\u7b2c 10 \u5173",
+    data: {
+      width: 800,
+      height: 600,
+      start: {
+        x: 60,
+        y: 540
+      },
+      goal: {
+        x: 740,
+        y: 80
+      },
+      goal_radius: 18,
+      initial_velocity: {
+        x: 6.2,
+        y: -3.9
+      },
+      damping: 0.004,
+      gravity_constant: 142,
+      dt: 1.0,
+      max_steps: 4000,
+      planets: [
+        {
+          id: 1,
+          position: {
+            x: 260,
+            y: 260
+          },
+          mass: 140,
+          radius: 14
+        },
+        {
+          id: 2,
+          position: {
+            x: 470,
+            y: 420
+          },
+          mass: 140,
+          radius: 14
+        },
+        {
+          id: 3,
+          position: {
+            x: 620,
+            y: 200
+          },
+          mass: 130,
+          radius: 13
+        }
+      ]
+    },
+    solution: {
+      hint: "\u7ec8\u6781\u6311\u6218\uff1a\u6781\u5c0f\u7ec8\u70b9 + \u4e09\u661f\u5f15\u529b\u573a\uff0c\u5728\u7ec8\u70b9\u4e0a\u65b9\u7cbe\u51c6\u5fae\u8c03\u5165\u73af",
+      planets: [
+        {
+          x: 640,
+          y: 230,
+          mass: 60,
+          radius: 10,
+          label: "\u63a8\u8350"
+        }
+      ],
+      size_solutions: {
+        small: [
+          {
+            x: 540,
+            y: 166,
+            mass: 35,
+            radius: 7,
+            label: "\u63a8\u8350"
+          }
+        ],
+        medium: [
+          {
+            x: 640,
+            y: 230,
+            mass: 60,
+            radius: 10,
+            label: "\u63a8\u8350"
+          }
+        ],
+        large: [
+          {
+            x: 640,
+            y: 230,
+            mass: 90,
+            radius: 13,
+            label: "\u63a8\u8350"
+          }
+        ]
+      }
+    }
+  }
 ];
 
 export const DEFAULT_LEVEL = "level1";
