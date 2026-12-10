@@ -403,6 +403,8 @@ async function refreshState() {
 
 function hitTestPlanet(worldX, worldY) {
   for (const p of app.planets) {
+    // 关卡初始障碍物（bridge.isInitialPlanet）→ 不能拖动/删除，直接跳过
+    if (bridge.isInitialPlanet(p.id)) continue;
     const dx = p.position.x - worldX;
     const dy = p.position.y - worldY;
     if (dx * dx + dy * dy <= p.radius * p.radius) return p;
@@ -653,6 +655,13 @@ async function onClickReset() {
 
 async function onClickDelete() {
   if (app.selectedPlanetId !== null && app.mode === "paused") {
+    // 双保险：初始障碍物永远不能被删除
+    if (bridge.isInitialPlanet(app.selectedPlanetId)) {
+      app.selectedPlanetId = null;
+      updateDeleteBtn();
+      draw(ctx, app);
+      return;
+    }
     await bridge.removePlanet(app.selectedPlanetId);
     await refreshState();
     app.selectedPlanetId = null;
