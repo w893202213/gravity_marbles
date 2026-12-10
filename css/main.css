@@ -146,6 +146,40 @@ body {
   box-shadow: 0 0 12px rgba(255, 90, 122, 0.3);
 }
 
+/* 行星大小切换组 */
+.size-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  margin-left: 4px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+.size-label {
+  font-size: 11px;
+  color: #8a95a8;
+  letter-spacing: 0.03em;
+  margin-right: 4px;
+}
+.btn-size {
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  min-width: 22px;
+  text-align: center;
+}
+.btn-size:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.btn-size.active {
+  color: #00e6ff;
+  border-color: rgba(0, 230, 255, 0.5);
+  background: rgba(0, 230, 255, 0.08);
+  box-shadow: 0 0 8px rgba(0, 230, 255, 0.25);
+}
+
 /* 状态文字 */
 .status-text {
   font-size: 13px;
