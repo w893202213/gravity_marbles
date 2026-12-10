@@ -8,16 +8,16 @@ import * as bgm from "./bgm.js";
 
 // ---------- 全局配置 ----------
 
-// 玩家行星三档尺寸：质量越大引力越强，但碰撞半径也越大
-// mass 直接影响 F = G·m/d²，radius 决定碰撞与视觉尺寸
-// sweet spot 位置对 mass 敏感——hint 系统按当前 size 切换推荐点
+// 玩家行星三档尺寸：质量比例拉大到 1 : 2.8 : 6.4
+// 引力 F = G·m/d² → 质量差直接转引力差
+// radius 也跟质量联动拉大，视觉上小/中/大一目了然
 const PLANET_SIZES = {
-  small:  { mass: 35, radius: 7,  label: "小" },  // 精细微调，不易挡路径
-  medium: { mass: 60, radius: 10, label: "中" },  // 平衡
-  large:  { mass: 90, radius: 13, label: "大" },  // 强力牵引，但半径大易撞
+  small:  { mass: 25, radius: 7,  label: "小" },  // 微弱引力，精细调整轨迹
+  medium: { mass: 70, radius: 10, label: "中" },  // 中等引力，平衡
+  large:  { mass: 160, radius: 14, label: "大" },  // 强力引力，能剧烈改变轨迹
 };
 const PLANET_SIZE_ORDER = ["small", "medium", "large"];
-let currentPlanetSize = "small";  // 默认小档（更精细的操作感）
+let currentPlanetSize = "small";  // 默认小档
 
 function currentPlanetParams() { return PLANET_SIZES[currentPlanetSize]; }
 const PLANET_DEFAULTS = currentPlanetParams;  // 兼容层，已废弃，新代码用 currentPlanetParams()
@@ -721,6 +721,9 @@ function loop() {
       } else {
         // 失败：+1 失败计数，可能触发锁关
         const newCount = incrementFailCount(curId);
+        // 下拉里的 [X/Y] 也要更新（普通失败路径之前漏了这个）
+        refreshLevelSelectState();
+
         statusText.textContent = maxFails > 0
           ? `失败 ${newCount}/${maxFails}`
           : `失败 ${newCount}`;
@@ -744,7 +747,7 @@ function loop() {
             }
           }, 1800);
         } else {
-          setTimeout(() => { hideBanner(); onClickReset(); showFailStatus(); }, 1800);
+          setTimeout(() => { hideBanner(); onClickReset(); }, 1800);
         }
       }
       return;
